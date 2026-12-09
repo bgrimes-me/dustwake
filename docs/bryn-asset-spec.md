@@ -1,6 +1,6 @@
 # Dustwake: Asset Spec for Bryn (3D)
 
-From Ben and Claude. Version 2.1, 2026-12-09. Replaces the sprite-based v1. 2.1 adds the frost-cage gold-rush assets (section 5.10).
+From Ben and Claude. Version 2.2, 2026-12-09. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today.
 We're following your lead: the game is **real-time 3D** (Three.js in the browser). Your crunchy look comes from rendering the scene at a low resolution and scaling it up with hard pixels, plus nearest-filtered low-res textures, exactly like your chair renders. You make models; the game lights, renders and animates them.
 
 **Short version:** please start with **Tier 0** (section 6). That's the bridge room, the Commander, Helm and Engineer desks with their controls, the control kit, the player ship, one enemy, and a sky. With those, the game looks like itself.
@@ -101,7 +101,7 @@ So that portrait works, **keep every `ctl_` and `scr_main` inside a central zone
 Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; layout and styling are up to you). Every desk also has `ctl_toggle_ready` (big rocker or key switch) and `lmp_ready`.
 
 **`desk_commander.glb`**
-`ctl_lever_execute` (big, heroic, range ~70), `ctl_cover_execute` (flip-up safety cover over it), `ctl_rotary_orders` (6 steps), `lmp_station_1` ... `lmp_station_6` (crew ready board), `bar_resolve` (morale gauge), `scr_main` (encounter decisions / crew), `scr_aux` (star chart).
+`ctl_lever_execute` (big, heroic, range ~70), `ctl_cover_execute` (flip-up safety cover over it), `ctl_rotary_orders` (6 steps: off, Helm, Engineer, Tactical, Comms, Science), `ctl_toggle_resolve` (spend Resolve to reroll a failed check; a brass guarded switch), `lmp_station_1` ... `lmp_station_6` (crew ready board), `bar_resolve` (morale gauge), `scr_main` (encounter decisions / crew), `scr_aux` (star chart).
 
 **`desk_helm.glb`**
 `ctl_lever_throttle` (5 steps), `ctl_knob_rudder`, `ctl_toggle_evasive`, `ctl_cover_jump` + `ctl_toggle_jumpspool`, `ctl_button_jump` (big), `lmp_jump`, `scr_main` (hex plotter), `scr_aux`.
@@ -118,7 +118,7 @@ Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; la
 **`desk_science.glb`**
 `ctl_knob_sweep`, `ctl_rotary_mode` (4 steps: EM, gravity, bio, chem), `ctl_button_scan`, `ctl_button_probe`, `lmp_scan`, `scr_main` (sensor scope), `scr_aux` (analysis).
 
-**Every desk** also needs the `dice_spot` and `dice_land` empties for its dice cup (section 5.7).
+**Every desk** also needs the `dice_spot` and `dice_land` empties for its dice cup (section 5.7), and a `seat_operator` empty on the floor where the operator's chair goes (the game seats the crew character there, facing the desk).
 
 Each desk should feel like its owner: Commander raised and central; Engineer crowded with gauges and pipe junctions; Science with instrument racks; Comms with a patch bay; Tactical armored and red-trimmed; Helm with a wide flat plotting surface.
 
@@ -229,3 +229,42 @@ If real-time 3D can't hold a good frame rate on phones, your offer of **8-way pr
 
 ## 9. Delivery
 Zip the files and send to Ben. If a budget or size doesn't work for a design, tell Ben: the numbers can move before code depends on them.
+
+
+## 10. Slots the first playable build uses (v0.1, 2026-12-09)
+
+Everything below is drawn today by a cheap code placeholder with the **same node names**. Drop your `.glb` with the slot's file name into the Art Lab and it replaces the placeholder live. Anything you don't deliver keeps its placeholder, so you can work in any order.
+
+**Status key**: *live* = the Art Lab swaps it in now. *later* = specced, the game doesn't load it yet (it will in a later pass; making it now is safe).
+
+| Slot (file name) | Status | What the game needs inside it |
+|---|---|---|
+| `bridge.glb` | live | Room shell with the window hole toward -Z (the game puts the desks in a horseshoe in front of it; desk spots are fixed in code for now). Optional `lmp_alert` emissive mesh, pulsed red in combat. |
+| `desk_commander.glb` | live | Section 4 list, plus `ctl_toggle_resolve`, `cam_land`, `cam_port`, `cam_scope`, `dice_spot`, `dice_land`, `seat_operator`. |
+| `desk_helm.glb` | live | Section 4 list plus the common empties above. |
+| `desk_engineer.glb` | live | Section 4 list (the round heat gauge's needle is `ndl_heat`, rotating on its local Z) plus the common empties. |
+| `desk_tactical.glb` | live | Section 4 list plus the common empties. |
+| `desk_comms.glb` | live | Section 4 list plus the common empties. |
+| `desk_science.glb` | live | Section 4 list plus the common empties. |
+| `ship_raider.glb`, `ship_lancer.glb`, `ship_warden.glb`, `ship_frigate.glb`, `ship_yacht.glb`, `ship_miner.glb`, `ship_tug.glb` | live | Nose forward: +Y in Blender, as in section 2. `hp_1`... (muzzles), `eng_1`... (exhaust), `cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_shields`, `cmp_bridge`. The Art Lab lists missing ones. The game scales ships up for readability, so model at real size. |
+| `station_post.glb` | live | Trading post set piece. `lmp_` docking lights optional. |
+| `rig_refinery.glb` | live | Baron's refinery rig (also a port). |
+| `settlement_hab.glb` | live | Settlement habitat rings. |
+| `setpiece_mote_choir.glb` | live | The glittering microbe swarm. A looping `idle` clip or a cluster of chunk meshes. |
+| `setpiece_derelict.glb` | live | Dead hauler, cargo doors open. |
+| `setpiece_beacon.glb` | live | Old cult buoy broadcasting a hymn. |
+| `setpiece_passage.glb` | live (new) | The "deep passage" to the next sector: a long cold channel or rings in the haze. Seen dead ahead. |
+| `setpiece_lifepod.glb` | live (new) | A small lifepod with a blinking beacon (`lmp_beacon`). |
+| `setpiece_furnace_ruin.glb` | live (new) | Melted mining rigs hanging in cooled haze after a blast furnace. |
+| `setpiece_canister_drift.glb` | live (new) | A broken tow string of frost-cage canisters tumbling loose. |
+| `setpiece_ion_squall.glb` | live (new) | Violet lightning in the haze (could be a few emissive bolt meshes; the game spins it slowly). |
+| `setpiece_frost_cloud.glb` | live (new) | A rich frost-cage cloud you can mine: glassy crystal clusters plus haze. |
+| `crew_human.glb`, `crew_vesk.glb`, `crew_orrin.glb`, `crew_saelith.glb` | live (static) | Seated character, origin on the floor under the seat. The game places one at each crewed desk. Clips are not played yet (later). The four species: **Human**; **Vesk** (tall, grey-blue, cold-adapted, a ridge crest on the head); **Orrin** (small, yellow-ochre, quick hands); **Saelith** (green-teal, fin-like frills at the sides of the head). Shapes are yours to invent. |
+| `chair_1.glb` | live | Your chair. Placed at every crewed desk with the character. |
+| `prop_dicecup_1.glb` ... `prop_dicecup_4.glb` | live | Cup styles, spread across the six desks in order. |
+| `prop_d20.glb` | live | The d20 that hops out. `face_1`...`face_20` are read later; today the die tumbles and lands at random. |
+| `canister_frostcage.glb`, `crystal_frostcage.glb`, `module_coil.glb`, `ship_*` 5.10 extras, `planet_*`, `asteroid_*`, `sky_*.png`, `nebula_cloud.png`, `fx_*.png`, `prop_mug`, `prop_lamp`, `prop_clutter_*`, `crew_parts.glb`, `setpiece_rift`, `setpiece_wreck_field`, `setpiece_leviathan`, UI frames, insignia, logo | later | As specced above. The space scene uses code-drawn planets, stars and haze for now. |
+
+**Placeholder look today**: boxes and cylinders in brown and brass with station-coloured trim, glowing CRT screens, chunky knobs and levers. Your desks only need to match the node names; layout and style are yours, as long as controls stay inside the 0.9 m central zone so portrait phones can see them.
+
+**Touch areas**: the game builds an invisible, enlarged touch box around each control. If a control has an odd shape, add a simple `hit_<id>` box (for example `hit_lever_execute`) and the game will use that instead.

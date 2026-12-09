@@ -5,6 +5,8 @@ Team: Ben Grimes (design, build with Claude), Bryn Evans (all art and assets).
 Required credit line (main menu, pause menu, and save export screen):
 `2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic`
 
+**Build status (2026-12-09)**: pass 1 is playable (`dist/dustwake.html`). What's built, what's not yet, and the design choices made in code are in [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md). Where this doc and the code differ, PROGRESS.md lists the choice taken and it awaits Ben's review.
+
 ---
 
 ## 1. Pitch

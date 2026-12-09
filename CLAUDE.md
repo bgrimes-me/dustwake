@@ -1,0 +1,43 @@
+# Dustwake: orientation for Claude sessions
+
+A co-op, turn-based starship bridge game (1 to 6 players, one per station) in crunchy low-poly 3D. Ben Grimes designs and builds with Claude; Bryn Evans makes all art. Read this, then `docs/ROADMAP.md` (what exists, what's next) and `docs/PROGRESS.md` (history).
+
+## Ben's standing rules (from the project brief)
+1. Ships as **one self-contained HTML file**, mobile-first (portrait and landscape), works on desktop.
+2. Story told through gameplay, not exposition.
+3. Easy save import/export; the host owns the save.
+4. Complete, polished, deep; each pass must be complete and working.
+5. Keep the design doc (`docs/design-doc.md`) and these docs current.
+6. All names, places, ships, models original. No franchise terms.
+7. Footer credit line, exactly: `2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic` (main menu, pause menu, save screen).
+8. A Fullscreen button on the main menu and pause menu, with iPhone Add to Home Screen instructions.
+Also: tokens are precious; placeholder art stays cheap because Bryn's models replace it. Audio is synthesized (no bleeps: dark synth with a western feel).
+
+## Build and test
+- `npm install` then `npm run build` -> `dist/dustwake.html` (commit the built file; it is the deliverable).
+- `node tools/sim.mjs 40`: headless all-AI balance sim (pure logic).
+- `tools/test/*.cjs`: Playwright smoke and multiplayer tests (see `tools/test/README.md`). In Claude cloud sessions Playwright and Chromium are preinstalled; launch Chromium with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` for WebGL.
+- Debug hooks in the page: `window.__dw` (session), `window.__dbg` (`startEncounter`, `startCombat`, `dispatch`, `ctlPos`, `loadArt`).
+
+## Code map (`src/`)
+- `index.html`, `style.css`: shell and DOM overlay styles; the build inlines everything.
+- `js/data.js`: all content tables (roles, species, traits, weapons, hulls, modules, factions, stakes, **encounters**, contracts, rumors). Add content here first.
+- `js/rules.js`: crew lookup, d20 checks with modifier breakdowns, stress, injury, death, faction attitude, deeds, rumors.
+- `js/combat.js`: hex arena, power math, paths, enemy AI, crew AI for combat, 4-tick resolution.
+- `js/game.js`: game state (`G`), run and sector generation, jumping and arrival, encounters engine, mining, ports, contracts, endings, run loss, crew AI outside combat, and `act()`, the reducer every action goes through.
+- `js/scene.js`: Three.js renderer (low-res target + dither post), bridge, placeholder desks built with the art naming contract, binding of named nodes, space scene, ships, effects, dice cups, cameras, raycast picking, Art Lab loading.
+- `js/screens.js`: canvas drawing for every desk's main and aux screens.
+- `js/ui.js`: DOM HUD, menus, encounter decision panel, port, chart, log, saves, settings, multiplayer and Art Lab overlays.
+- `js/main.js`: session, control bindings (`BIND`: desk control name -> plan field), input, host loop (AI crew, auto-execute), resolution playback, network glue, boot.
+- `js/net.js`: WebRTC host/guest with copy-paste codes, optional relay. `js/save.js`: save codes, autosave, Art Lab storage. `js/audio.js`: Web Audio synthesis (from `docs/audio/audio-sampler.html`).
+
+## How state flows
+The host (or solo player) holds `G` (`{roster, memorial, run, ...}`, plain JSON). Every input becomes an action passed to `act(G, a, ctx)`. Guests send actions to the host and receive full snapshots. Each Execute resolves the turn and leaves an event list in `run.ev` (with `run.evseq`); clients animate those events (tracers, dice, banners, sounds). Plans per station live in `run.plans`; AI-held stations are filled by `aiPlan`.
+
+## Art contract
+Bryn's `.glb` files replace placeholders by slot name; interactive parts are found by node name. The contract is `docs/bryn-asset-spec.md` (section 3 for prefixes, section 4 per desk, section 10 for every slot the build loads). If you add a control or slot, update that spec in the same change.
+
+## Conventions
+- Keep everything JSON-serializable in `G`; use the seeded RNG in `run.rng` for game logic (never `Math.random` in rules).
+- Content text is short, in-world, and terse; no lore dumps.
+- Update `docs/ROADMAP.md` and add a `docs/PROGRESS.md` entry at the end of each pass.
