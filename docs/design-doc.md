@@ -46,7 +46,7 @@ Story through play: none of this is explained in a lore dump. Players learn it f
 **The catch**:
 - **Fragile**: heat shocks, radiation spikes or sloppy refining make it collapse early. Damaged or unstable cargo is a hazard, not free loot.
 - **Industrial bottleneck**: getting raw vapor is easy. Stabilizing and refining it takes giant, expensive rigs. That's why the map is full of mega-rigs, convoy routes and turf wars.
-- **Blast furnaces**: when mining, a harvesting coil can overheat and set off a chain reaction that turns the mining ship into an improvised blast furnace.
+- **Blast furnaces**: mining it is dangerous. One misstep, like an overheated coil, can set off a chain reaction that turns the whole area into a blast furnace. It's a world hazard and a fact of life in the nebula, not a weapon the crew controls.
 
 **The nebula as terrain**: dense pockets cut sensor range (good for ambushes and hiding), ion squalls disrupt Comms and shields, and rich frost-cage clouds are dangerous to fight in because any hit can set them off.
 
@@ -240,7 +240,13 @@ Earn by contracts, mining, trade, salvage, bounties, discoveries. Spend on repai
 - Science picks the richest pocket and reads its temperature.
 - Engineer feeds and cools the coil: more power = faster yield, more heat.
 - Tactical (or Helm) shoots away debris and keeps watch for claim-jumpers.
-- Over the heat line, the coil starts a **chain reaction**: a few turns to vent, cut loose, or flee before the ship becomes a blast furnace. The same trick can be used on purpose: lure an enemy into a rich cloud and set it off, or set a disabled mining hulk burning as a weapon.
+- Over the heat line, the coil goes critical: the crew has a few turns to vent, cut the coil loose, or jump out before the area around them goes up.
+
+**Blast furnace events (world hazard)**: anywhere frost-cage is being mined, a misstep can ignite the surrounding cloud and turn the whole area into a blast furnace. The player can't trigger one as an attack. They show up as:
+- warning signs Science can read (rising cloud temperature, a rig's coolant alarms on open Comms), giving a chance to leave or help before it goes,
+- encounters already under way: a burning claim to escape, a rescue of miners trapped at the edge, salvage in the cooled ruins of an old one,
+- the price of sloppy mining by the crew themselves, through the coil overheat above,
+- a lasting mark on the map: burned-out zones that change routes, prices and faction moods afterward.
 
 **Using it aboard** (installed as modules, or burned from cargo):
 - **Catalyst burn**: spend frost-cage for a big Helm boost this turn, or a long jump.

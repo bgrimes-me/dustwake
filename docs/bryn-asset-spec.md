@@ -174,14 +174,14 @@ The game is set in a nebula during a gold rush for **frost-cage**, a fragile gla
 | `canister_frostcage.glb` | 1 | Cargo canister, ~2 m, ~200 tris. A window or glowing core as an `lmp_core` (the game tints it by stability: cold blue = stable, amber, flickering red = about to crack). Also used as a prop in the hold and on cargo screens. |
 | `crystal_frostcage.glb` | 1 | Raw frost-cage crystal cluster, glassy cage-like lattice, 3 sizes. Used floating in clouds, in salvage and as a desk prop. |
 | `module_coil.glb` | 1 | Harvesting coil the player can bolt onto the hauler, with `lmp_coil` (glows hotter as it heats). Attach point empty `attach_coil` on `ship_hauler.glb`. |
-| `ship_miner.glb` | 1 | Small independent mining ship with a big coil. A common neutral, and the "blast furnace" victim. `dmg_` meshes for the meltdown. |
+| `ship_miner.glb` | 1 | Small independent mining ship with a big coil. A common neutral you escort, rescue or salvage. `dmg_` meshes for heat damage. |
 | `ship_tug.glb` | 1 | Heavy orbital tug / convoy hauler that drags canister strings. Escort target. Empties `tow_1` ... `tow_6` for canisters. |
 | `rig_refinery.glb` | 1 | Baron's mega-rig: huge refinery station, up to 8k tris, `lmp_` running lights, docking empties `dock_1`, `dock_2`. Also a port you can visit. |
 | `settlement_hab.glb` | 2 | Upstart settlement station: patched-together habitat rings, flags and signage (shapes only, no text). |
 | `ship_frigate.glb` | 2 | Old-world military frigate: clean, grey, disciplined, out of place in the nebula. |
 | `ship_yacht.glb` | 2 | A Baron's armed yacht: gaudy brass and fins. |
 | `nebula_cloud.png` | 1 | Cloud puff texture for layered billboards, 256x256, 4 variants in a 2x2 atlas, grayscale (the game tints). Makes the dense pockets you can hide in. |
-| `fx_blastfurnace.png` | 2 | 4x4 flipbook, 256x256: a coil chain-reaction (white-hot core, rolling fire). |
+| `fx_blastfurnace.png` | 2 | 4x4 flipbook, 256x256: a nebula blast-furnace event (a frost-cage cloud igniting: white-hot core, rolling fire). Seen from a distance as a world hazard. |
 | `prop_contract_board.glb` | 2 | Optional: a dockside contract board for port scenes. |
 
 Also: add an `attach_coil` empty to `ship_hauler.glb`, and treat the cargo bay as a component (`cmp_cargo`), since frost-cage in the hold can explode when hit.
