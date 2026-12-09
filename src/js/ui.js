@@ -11,6 +11,7 @@ import { sfx, unlock, A, setVolumes, music } from './audio.js';
 import { esc, fmt, clamp } from './util.js';
 
 export const UI = { overlay: null, tips: 1 };
+const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const $ = s => document.querySelector(s);
 const CREDIT = '2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic';
 const ENDINGS = {
@@ -220,7 +221,7 @@ function crewSeatsOverlay() {
 }
 async function savesOverlay() {
   let code = ''; try { code = await exportSave(SES.G); } catch (e) { code = 'Export failed: ' + e.message; }
-  openOverlay(`<h2>Save code</h2><p class="hint">The host's save is the real one. Copy this code somewhere safe, or paste one below to load it.</p><textarea id="savecode" readonly>${esc(code)}</textarea><div class="row"><button data-x="copysave">Copy save code</button><button data-x="dlsave">Download .btgsave</button></div><h4>Load a save</h4><textarea id="loadcode" placeholder="Paste a BTGSAVE code here"></textarea><div class="row"><input type="file" id="loadfile" accept=".btgsave,.txt"><button data-x="loadsave">Load</button></div><div class="credit">${CREDIT}</div><div class="row"><button data-x="close">Close</button></div>`);
+  openOverlay(`<h2>Save code</h2><p class="hint">The host's save is the real one. Copy this code somewhere safe, or paste one below to load it.</p><textarea id="savecode" readonly>${esc(code)}</textarea><div class="row"><button data-x="copysave">Copy save code</button>${FRAMED ? '' : '<button data-x="dlsave">Download .btgsave</button>'}</div><h4>Load a save</h4><textarea id="loadcode" placeholder="Paste a BTGSAVE code here"></textarea><div class="row"><input type="file" id="loadfile" accept=".btgsave,.txt"><button data-x="loadsave">Load</button></div><div class="credit">${CREDIT}</div><div class="row"><button data-x="close">Close</button></div>`);
 }
 function settingsOverlay() {
   const s = SES.settings;
@@ -252,6 +253,7 @@ async function hostOverlay(make) {
   if (make) { try { if (!supported()) throw new Error('This browser or page can\'t open peer connections.'); const r = await hostInvite(); inv = r.code; } catch (e) { inv = ''; toast(e.message); } }
   const link = inv ? location.href.split('#')[0] + '#join=' + inv : '';
   openOverlay(`<h2>Multiplayer</h2>
+  ${FRAMED ? '<p class="why">This preview window blocks direct connections between browsers. Open the game file directly (or from btgprojects.dev) to play together. Solo play works here.</p>' : ''}
   <p class="hint">You host: your browser runs the game and keeps the save. Up to 5 friends join, one per station.${NET.room ? ` Relay room: <b>${NET.room}</b>` : ''}</p>
   ${players ? `<h4>Aboard</h4>${players}` : ''}
   <h4>1. Invite a crewmate</h4>
@@ -262,7 +264,7 @@ async function hostOverlay(make) {
   UI.invLink = link; UI.inv = inv;
 }
 function joinOverlay(pref) {
-  openOverlay(`<h2>Join a crew</h2>
+  openOverlay(`<h2>Join a crew</h2>${FRAMED ? '<p class="why">This preview window blocks direct connections between browsers. Open the game file directly to join a crew.</p>' : ''}
   <label class="set">Your name <input id="j_name" value="${esc(SES.profile.name)}" maxlength="20"></label>
   <label class="set">Station you'd like <select id="j_pref">${ROLES.map(r => `<option value="${r}" ${SES.profile.pref === r ? 'selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label>
   <h4>1. Paste the host's invite code</h4><textarea id="invin" placeholder="DWINV...">${esc(pref || '')}</textarea><div class="row"><button data-x="answer" class="go">Make my reply code</button></div>
