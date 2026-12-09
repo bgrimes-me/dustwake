@@ -1,0 +1,222 @@
+# Dustwake: Asset Spec for Bryn (3D)
+
+From Ben and Claude. Version 2.1, 2026-12-09. Replaces the sprite-based v1. 2.1 adds the frost-cage gold-rush assets (section 5.10).
+We're following your lead: the game is **real-time 3D** (Three.js in the browser). Your crunchy look comes from rendering the scene at a low resolution and scaling it up with hard pixels, plus nearest-filtered low-res textures, exactly like your chair renders. You make models; the game lights, renders and animates them.
+
+**Short version:** please start with **Tier 0** (section 6). That's the bridge room, the Commander, Helm and Engineer desks with their controls, the control kit, the player ship, one enemy, and a sky. With those, the game looks like itself.
+
+---
+
+## 1. How the game uses your models
+
+- One 3D **bridge** room. Six **desks** sit in a horseshoe facing a big **window** (the viewscreen). Each player's camera sits behind their own desk, looking over the controls at the window. Crewmates are visible at their desks to the sides.
+- Outside the window is real 3D space: ships, planets, asteroids, encounter set pieces.
+- The game renders at about **640x360** (landscape) or **360x640** (portrait) and upscales with hard pixels. A "Crunch" slider can go lower (480x270, 320x180). You can tune it yourself in the Art Lab.
+- **Screen contents** (radar, grids, text) are drawn by the game onto your screen meshes. You model the housing and the glass.
+- **Controls are separate named parts** inside each desk model. The game finds them by name and moves them (turns knobs, pulls levers, lights lamps). The names are the contract between your files and the code (section 3).
+
+## 2. Global rules
+
+| Rule | Value |
+|---|---|
+| Tool / export | Blender -> glTF 2.0 Binary (`.glb`). Include: custom properties, animations. Textures embedded. Apply transforms. No cameras or lights exported (use empties named as below instead). |
+| Units / axes | 1 unit = 1 metre. Blender Z-up is fine; the glTF exporter converts to +Y up. Models face **forward = +Y in Blender** (becomes +Z in glTF). Ships: nose forward. Desks: the side the operator sits on is the back; controls face the operator. |
+| Origins | Ships, set pieces, planets: center of the object. Desks, props, characters: on the floor, centered. Every control: **at its pivot** (see 3.2). |
+| Textures | PNG, power-of-two, **small**: 32 to 256 px (512 max for the bridge room atlas). Game uses nearest filtering, so keep texels chunky like your chair. One texture atlas per model if you can. Emissive maps welcome (lamps, screen glow). No normal maps needed. Vertex colors OK. |
+| Materials | 1 to 3 per model (each material is a draw call on phones). Principled BSDF base color + emissive is all the game reads; roughness/metal is used loosely. |
+| Transparency | Avoid where possible. If needed (glass), use a separate mesh with its own material named `*_glass`. |
+| Triangle budgets | See table below. Whole frame target is about 60k triangles. |
+| File size | Aim under 300 KB per desk, 200 KB per ship. Whole art pack under ~6 MB (it all lives inside one HTML file). |
+| Lighting in game | Warm amber desk-lamp key, cool blue/purple fill from the window, pulsing red alert light, weapon flashes. Your textures should not bake in strong directional light; light ambient occlusion and wear are great. |
+| Originality | Original designs only. No ships, insignia or logos that resemble existing franchises. |
+
+| Model type | Triangle budget |
+|---|---|
+| Bridge room (shell, window frame, ceiling, floor, pipes) | 15,000 |
+| Desk incl. all its controls | 5,000 |
+| Single control (knob, lever...) | 50 to 300 |
+| Small ship | 800 to 1,500 |
+| Large ship | up to 4,000 |
+| Set piece | up to 5,000 |
+| Crew character | 1,500, max 24 bones |
+| Prop / planet / asteroid | 100 to 500 |
+
+## 3. The naming contract (the important part)
+
+The game looks for nodes (objects) by name prefix. Anything else in your file is just scenery and can be named however you like.
+
+| Prefix | What it is | What the game does |
+|---|---|---|
+| `ctl_` | Interactive control | Raycast for touch, moves it per its custom properties |
+| `hit_` | Optional simplified touch shape for a control, named `hit_<same id>` | Used for touch instead of the visible mesh; hidden |
+| `scr_` | Screen glass surface | Game paints a live canvas texture on it; touches report UV position |
+| `lmp_` | Indicator lamp | Game switches its emissive on/off and color |
+| `ndl_` | Gauge needle | Game rotates it (same pivot rules as knobs) |
+| `bar_` | Gauge fill bar | Game scales it along its local up axis from 0 to 1 |
+| `cam_` | Empty: camera pose. Point it the way a Blender camera would look (its local -Z) | Game puts the camera here. The Art Lab previews it, so any axis mix-up shows right away |
+| `seat_` | Empty: where a crew character sits | |
+| `hp_` | Empty on ships: weapon hardpoint / muzzle | Projectiles spawn here |
+| `eng_` | Empty on ships: engine exhaust | Engine glow and trails |
+| `cmp_` | Empty on ships: component location (`cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_shields`, `cmp_sensors`, `cmp_bridge`, `cmp_life`, `cmp_cargo`) | Damage effects and targeting markers |
+| `dmg_` | Mesh on ships: damage details (holes, scorch) | Hidden until that ship is damaged |
+| `face_1` ... `face_20` | Empties on the d20 at each face center, pointing out | Game rolls the die to land on a chosen number |
+
+### 3.1 Control custom properties
+Add these as Blender **custom properties** on each `ctl_` object (they export as glTF `extras`). The rest pose you model is the **minimum** value.
+
+| Property | Values | Example |
+|---|---|---|
+| `type` | `knob`, `rotary`, `lever`, `slider`, `button`, `toggle`, `cover` | `knob` |
+| `axis` | local axis it moves on: `x`, `y`, `z` | `z` |
+| `range` | degrees for knob/rotary/lever/toggle/cover, metres for slider/button | `270` |
+| `steps` | number of click positions, 0 = smooth | `16` |
+
+Defaults if you leave them out: knob 270 degrees smooth; rotary 6 steps over 150 degrees; lever 60 degrees; toggle 40 degrees, 2 steps; button 0.01 m press; slider 0.08 m smooth.
+
+### 3.2 Pivots
+- Knobs, rotaries, needles: origin at the center of the shaft, rotating around the shaft.
+- Levers, toggles, covers: origin at the hinge.
+- Sliders, buttons: origin at rest position; they translate along `axis`.
+- Keep any fixed base (bezel ring, slot, housing) as a **separate, non-ctl** object so it doesn't move with the control.
+
+### 3.3 Sizes that read on a phone
+Make controls **chunky and oversized**, like toys: knobs 6 to 10 cm across, levers 20 to 30 cm, buttons 4 to 6 cm, the Ready switch and Execute lever big and unmistakable. Exaggerated silhouettes and strong pointer notches matter more than detail. The game adds invisible enlarged touch areas, but it helps if the controls are visibly grabbable.
+
+### 3.4 Desk cameras and portrait framing
+Every desk file includes three empties:
+- `cam_land`: behind and above the seat, looking over the controls at the window. Desk fills roughly the bottom 45% of a 16:9 frame.
+- `cam_port`: higher and tilted further down, for a 9:16 phone held upright. Window in the top third, desk below.
+- `cam_scope`: close-up looking straight at `scr_main`, for detailed work.
+
+So that portrait works, **keep every `ctl_` and `scr_main` inside a central zone about 0.9 m wide**. Wider desks are fine, but anything outside the zone should be decoration. Add a custom property `fov` (degrees, vertical) on each cam empty if you want a specific lens; default 50 landscape, 70 portrait.
+
+### 3.5 Screens
+- `scr_main`: the primary scope. Flat or slightly curved glass, **UVs filling 0 to 1 across the visible glass**, aspect about **3:2**. The game draws at 240x160 px.
+- `scr_aux`: a smaller secondary screen, aspect **4:3**, drawn at 128x96 px.
+- Model the CRT housing around them as normal geometry.
+
+## 4. Desk control lists
+
+Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; layout and styling are up to you). Every desk also has `ctl_toggle_ready` (big rocker or key switch) and `lmp_ready`.
+
+**`desk_commander.glb`**
+`ctl_lever_execute` (big, heroic, range ~70), `ctl_cover_execute` (flip-up safety cover over it), `ctl_rotary_orders` (6 steps), `lmp_station_1` ... `lmp_station_6` (crew ready board), `bar_resolve` (morale gauge), `scr_main` (encounter decisions / crew), `scr_aux` (star chart), plus a spot for the d20.
+
+**`desk_helm.glb`**
+`ctl_lever_throttle` (5 steps), `ctl_knob_rudder`, `ctl_toggle_evasive`, `ctl_cover_jump` + `ctl_toggle_jumpspool`, `ctl_button_jump` (big), `lmp_jump`, `scr_main` (hex plotter), `scr_aux`.
+
+**`desk_engineer.glb`**
+`ctl_knob_reactor` (big), `ctl_slider_engines`, `ctl_slider_weapons`, `ctl_slider_shields`, `ctl_slider_sensors`, `ctl_slider_life` (5 parallel sliders = the power bus), `ndl_heat` (round gauge), `ctl_button_purge` (big red), `ctl_toggle_overload_1` ... `_5` (guarded switches, one above each slider), `lmp_overload_1` ... `_5`, `scr_main` (ship damage schematic), `scr_aux`.
+
+**`desk_tactical.glb`**
+`ctl_toggle_arm_1` ... `_4`, `ctl_rotary_tick_1` ... `_4` (4 steps each: which tick that weapon fires), `lmp_arm_1` ... `_4`, `ctl_knob_shields` (shield facing, 4 steps), `scr_main` (targeting grid), `scr_aux` (target schematic).
+
+**`desk_comms.glb`**
+`ctl_knob_freq` (big, smooth, range 720 for fine tuning), `ctl_rotary_band` (4 steps), `ctl_button_hail`, `ctl_button_respond`, `ctl_button_broadcast`, `ctl_toggle_jam`, `lmp_signal`, `scr_main` (oscilloscope / glyph pad), `scr_aux`. Prop idea: a headset on a hook.
+
+**`desk_science.glb`**
+`ctl_knob_sweep`, `ctl_rotary_mode` (4 steps: EM, gravity, bio, chem), `ctl_button_scan`, `ctl_button_probe`, `lmp_scan`, `scr_main` (sensor scope), `scr_aux` (analysis).
+
+Each desk should feel like its owner: Commander raised and central; Engineer crowded with gauges and pipe junctions; Science with instrument racks; Comms with a patch bay; Tactical armored and red-trimmed; Helm with a wide flat plotting surface.
+
+## 5. Asset list
+
+### 5.1 Bridge
+| File | Notes |
+|---|---|
+| `bridge.glb` | Room shell: floor, ceiling, walls, pipes, cables, big **window frame** with an open hole (game renders space through it), optional `window_glass` mesh. Six desk spots marked with empties `desk_commander` ... `desk_science` (the game places desk files there). Light fixture meshes with emissive so the game can flicker them. |
+
+### 5.2 Control kit
+| File | Notes |
+|---|---|
+| `controls_kit.glb` | One of each control type, already named and with custom properties: knob, big knob, rotary, throttle lever, execute lever + cover, slider (track + handle), round button, big red button, toggle, guarded toggle, ready switch, lamp, round gauge + needle, bar gauge. You can link-duplicate these into desks in Blender. The game also uses this kit to fill in any missing control, so even placeholder desks look like yours. |
+
+### 5.3 Ships
+| File | Notes |
+|---|---|
+| `ship_hauler.glb` | Player starting ship: boxy, cargo-heavy, battered, lovable. ~40 m long. With `hp_`, `eng_`, `cmp_` empties and `dmg_` meshes. |
+| `ship_raider.glb` | Fast scrappy pirate skiff. ~20 m. |
+| `ship_lancer.glb` | Mid-size gunship, the serious enemy. ~45 m. |
+| `ship_warden.glb` | Big slow armored faction cruiser. ~120 m. |
+
+Ships seen up close fill the window, so silhouettes should read from any angle. No separate icons needed; the game makes tactical icons from your top-down silhouette.
+
+### 5.4 Space
+| File | Notes |
+|---|---|
+| `sky_<n>.png` | Equirectangular sky, 1024x512, chunky. 4 moods: deep black starfield, purple nebula, dusty orange, cold blue. |
+| `planet_<type>.glb` | Low-poly sphere (~300 tris) + 128 px texture. Types: rocky, banded gas giant (with optional ring mesh), ice, desert, ocean, dead/cratered. |
+| `asteroid_<n>.glb` | 4 chunky rocks, ~100 tris each. |
+| `station_post.glb` | Frontier trading post (the "saloon in space"), up to 5k tris, docking lights as `lmp_`. |
+
+### 5.5 Encounter set pieces
+`setpiece_mote_choir.glb` (glittering microbe swarm; give it a core mesh plus a cluster of small chunk meshes the game animates, or a looping animation `idle`), `setpiece_derelict.glb` (dead ship, hull open), `setpiece_rift.glb`, `setpiece_beacon.glb` (alien buoy), `setpiece_wreck_field.glb`, `setpiece_leviathan.glb` (space animal; animations `idle`, `attack`).
+Animation clip names the game looks for: `idle`, `open`, `attack`, `hurt`, `die`. Any others are listed in the Art Lab and can be wired up later.
+
+### 5.6 Crew
+| File | Notes |
+|---|---|
+| `crew_<species>.glb` | Seated low-poly character, ~1.5k tris, rigged (max 24 bones). Clips: `idle`, `work` (hands on controls), `flinch`, `cheer`, `slump` (hurt). A `head` bone with an empty `attach_head` for hats and hair. Empty `cam_portrait` in front of the face: the game renders crew portrait cards from it. Start with human + 2 or 3 original alien species. |
+| `crew_parts.glb` | Swappable heads, hair, hats, goggles, eyepatches, each its own object, origin at the attach point. Mixes give each procedural crewmember a unique look. |
+| `chair_<style>.glb` | Your chair model is perfect here: it's placed at every desk. 1 or 2 styles. |
+
+### 5.7 Props
+`prop_d20.glb` (with `face_1` ... `face_20` empties), `prop_mug.glb`, `prop_lamp.glb` (desk lamp with emissive bulb, the key light), `prop_clutter_<n>.glb` (notebook, pen, tools, ashtray-type junk). Small and cheap, these sell the lived-in feel.
+
+### 5.8 Effects
+Most effects (beams, tracers, sparks, shield ripples, engine glow) are made by the game. Optional textures that help: `fx_explosion.png` (4x4 flipbook atlas, 256x256), `fx_smoke.png` (2x2 atlas, 64x64), `fx_spark.png` (16x16).
+
+### 5.10 Frost-cage gold rush (setting additions)
+The game is set in a nebula during a gold rush for **frost-cage**, a fragile glassy crystal mined from cold gas clouds. These assets come from that.
+
+| File | Tier | Notes |
+|---|---|---|
+| `canister_frostcage.glb` | 1 | Cargo canister, ~2 m, ~200 tris. A window or glowing core as an `lmp_core` (the game tints it by stability: cold blue = stable, amber, flickering red = about to crack). Also used as a prop in the hold and on cargo screens. |
+| `crystal_frostcage.glb` | 1 | Raw frost-cage crystal cluster, glassy cage-like lattice, 3 sizes. Used floating in clouds, in salvage and as a desk prop. |
+| `module_coil.glb` | 1 | Harvesting coil the player can bolt onto the hauler, with `lmp_coil` (glows hotter as it heats). Attach point empty `attach_coil` on `ship_hauler.glb`. |
+| `ship_miner.glb` | 1 | Small independent mining ship with a big coil. A common neutral you escort, rescue or salvage. `dmg_` meshes for heat damage. |
+| `ship_tug.glb` | 1 | Heavy orbital tug / convoy hauler that drags canister strings. Escort target. Empties `tow_1` ... `tow_6` for canisters. |
+| `rig_refinery.glb` | 1 | Baron's mega-rig: huge refinery station, up to 8k tris, `lmp_` running lights, docking empties `dock_1`, `dock_2`. Also a port you can visit. |
+| `settlement_hab.glb` | 2 | Upstart settlement station: patched-together habitat rings, flags and signage (shapes only, no text). |
+| `ship_frigate.glb` | 2 | Old-world military frigate: clean, grey, disciplined, out of place in the nebula. |
+| `ship_yacht.glb` | 2 | A Baron's armed yacht: gaudy brass and fins. |
+| `nebula_cloud.png` | 1 | Cloud puff texture for layered billboards, 256x256, 4 variants in a 2x2 atlas, grayscale (the game tints). Makes the dense pockets you can hide in. |
+| `fx_blastfurnace.png` | 2 | 4x4 flipbook, 256x256: a nebula blast-furnace event (a frost-cage cloud igniting: white-hot core, rolling fire). Seen from a distance as a world hazard. |
+| `prop_contract_board.glb` | 2 | Optional: a dockside contract board for port scenes. |
+
+Also: add an `attach_coil` empty to `ship_hauler.glb`, and treat the cargo bay as a component (`cmp_cargo`), since frost-cage in the hold can explode when hit.
+
+### 5.9 UI
+2D, crisp, at screen resolution: 9-slice panel frame PNG (32x32, 8 px corners), button frame (48x16, 4 px corners), title logo once we have a name, 32x32 role insignia for commander, helm, engineer, tactical, comms, science (also used as decals on the desks if you like).
+
+## 6. Priority tiers
+
+**Tier 0: first playable looks like the game**
+1. `bridge.glb`
+2. `controls_kit.glb`
+3. `desk_commander.glb`, `desk_helm.glb`, `desk_engineer.glb` (with cameras)
+4. `ship_hauler.glb`, `ship_raider.glb`
+5. `sky_1.png`, 2 planets
+6. `chair` (you already have it), `prop_d20.glb`, `prop_lamp.glb`
+7. `canister_frostcage.glb` (it's the game's "gold", so it shows up everywhere)
+
+**Tier 1: full combat and encounters**
+`desk_tactical`, `desk_comms`, `desk_science` · `ship_lancer`, `ship_warden` · `setpiece_mote_choir`, `setpiece_derelict` · `crew_human` + 1 alien + `crew_parts` · remaining planets, asteroids, `station_post` · role insignia · the rest of the Tier 1 items in 5.10.
+
+**Tier 2: polish**
+Remaining set pieces and species · damage meshes on all ships · remaining skies · clutter props · fx textures · UI frames · title logo.
+
+## 7. Checking your own work: the Art Lab
+In the game's debug menu. Drag `.glb` files (or a zip) onto it, on desktop or phone. It shows your model live in its real place and reports:
+- required nodes found or missing for that file (e.g. "desk_helm: missing ctl_button_jump"),
+- triangle count, texture sizes and file size vs budget,
+- a portrait/landscape toggle, orbit view, and a button to test each control,
+- sliders for Crunch (render resolution), dither and lights, so you can dial in the look and tell us your settings.
+
+Missing files are fine: the game uses a placeholder for anything not delivered yet.
+
+## 8. If we ever need a fallback
+If real-time 3D can't hold a good frame rate on phones, your offer of **8-way pre-rendered sprites (optionally with a depth map per frame for live lighting)** is the backup. Not planned; the models you make now would be the source for those renders anyway.
+
+## 9. Delivery
+Zip the files and send to Ben. If a budget or size doesn't work for a design, tell Ben: the numbers can move before code depends on them.
