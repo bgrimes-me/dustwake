@@ -5,6 +5,8 @@ Team: Ben Grimes (design, build with Claude), Bryn Evans (all art and assets).
 Required credit line (main menu, pause menu, and save export screen):
 `2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic`
 
+**Build status (2026-12-09)**: pass 1 is playable (`dist/dustwake.html`). What's built, what's not yet, and the design choices made in code are in [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md). Where this doc and the code differ, PROGRESS.md lists the choice taken and it awaits Ben's review.
+
 ---
 
 ## 1. Pitch
@@ -142,8 +144,26 @@ Enemy ships plan with the same rules (AI picks plans at the start of planning; t
 - Each station renders others' intents in its own language: Tactical sees Helm's ghost path with tick marks; Engineer sees power costs from everyone's plans on the bus sliders (over-budget glows red); Helm sees Tactical's firing arcs; Commander sees everything compressed on the ready board.
 - If plans conflict (over power budget), the conflicting widgets blink on both stations, and Execute shows a warning. On execute, over-budget plans are cut in a fixed priority order (Life Support, Shields, Engines, Weapons, Sensors) so nothing is ambiguous.
 
-### 5.3 Checks (the d20 on the console)
-Uncertain actions roll d20 + station skill + trait mods vs a difficulty. The die is a physical object on the console that visibly rolls. Commander's Resolve can buy a reroll. Natural 20 / natural 1 have flavorful side effects.
+### 5.3 Checks and the dice cups
+Uncertain actions roll d20 + station skill + trait mods vs a difficulty. Commander's Resolve can buy a reroll. Natural 20 / natural 1 have flavorful side effects.
+
+**Dice cup (the charm, Bryn's idea).** Every desk has a small cup of dice (a tin cup, a cut-down shell casing, whatever suits the owner). When that station makes a roll:
+- the cup gives a short rattle and the d20 hops out, tumbles and lands next to it, showing the rolled number (about 1 second);
+- it stays there until the next roll, when it hops back in;
+- crewmates' cups are visible on their desks in the periphery, so you can catch someone else's roll out of the corner of your eye;
+- a Resolve reroll rattles the cup again. A natural 20 gets a little extra bounce; a natural 1 rolls off the desk edge and the cup "spits out" a new one.
+It's decoration and feedback only. It never blocks input, never needs a tap, and is skipped (instant) if the "Reduce motion" setting is on. **The dice are never the place to read the result.**
+
+**Roll readout (where the result is shown).** As the die lands, a **tally banner** prints across the bottom of that station's main screen (`scr_main`), in the same phosphor style as the screen:
+```
+HELM · EVASIVE BURN
+d20 14  +3 skill  +1 Steady Hands  = 18  vs 15
+                 [ PASS ]
+```
+- The verdict is one big word: **PASS**, **FAIL**, **CRIT** (natural 20) or **BUST** (natural 1), with color *and* an icon (green check, red cross, gold star, cracked skull) so it reads for color-blind players and at a glance on a small phone.
+- The banner holds about 3 seconds, or until tapped, then folds into a one-line entry on the station's `scr_aux` roll log. Tap any entry for the full breakdown.
+- Rolls made by other stations show as a one-line entry on everyone's crew strip ("TACTICAL · warning shot · PASS 17") and in the ship's log.
+- During resolution, rolls that happen at the same tick are shown together, in station order, so the playback stays readable.
 
 ## 6. Encounters and puzzles
 
