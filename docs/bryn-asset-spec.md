@@ -1,6 +1,6 @@
 # Dustwake: Asset Spec for Bryn (3D)
 
-From Ben and Claude. Version 2.2, 2026-12-09. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today.
+From Ben and Claude. Version 2.3, 2026-12-10. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today. 2.3 makes the code placeholders your starting primitives: it fixes the Blender axis note (front is -Y, not +Y), names control axes in Blender terms with fixed motion directions (3.1), adds the reference desk layout and the starter `.glb` files (3.6), and turns the panels to slope toward the operator.
 We're following your lead: the game is **real-time 3D** (Three.js in the browser). Your crunchy look comes from rendering the scene at a low resolution and scaling it up with hard pixels, plus nearest-filtered low-res textures, exactly like your chair renders. You make models; the game lights, renders and animates them.
 
 **Short version:** please start with **Tier 0** (section 6). That's the bridge room, the Commander, Helm and Engineer desks with their controls, the control kit, the player ship, one enemy, and a sky. With those, the game looks like itself.
@@ -20,7 +20,7 @@ We're following your lead: the game is **real-time 3D** (Three.js in the browser
 | Rule | Value |
 |---|---|
 | Tool / export | Blender -> glTF 2.0 Binary (`.glb`). Include: custom properties, animations. Textures embedded. Apply transforms. No cameras or lights exported (use empties named as below instead). |
-| Units / axes | 1 unit = 1 metre. Blender Z-up is fine; the glTF exporter converts to +Y up. Models face **forward = +Y in Blender** (becomes +Z in glTF). Ships: nose forward. Desks: the side the operator sits on is the back; controls face the operator. |
+| Units / axes | 1 unit = 1 metre, Z up in Blender (the glTF exporter converts to +Y up). **Front = -Y in Blender**, the side Blender's Front view (numpad 1) shows; the exporter turns it into +Z, which is what the game reads. Ships: nose toward -Y. Characters and chairs: face -Y. Desks: the operator sits on the -Y side, so Front view shows a desk as its operator sees it, with the screens and the window behind it toward +Y, and +X to the operator's right. Bridge: the window wall is toward +Y. |
 | Origins | Ships, set pieces, planets: center of the object. Desks, props, characters: on the floor, centered. Every control: **at its pivot** (see 3.2). |
 | Textures | PNG, power-of-two, **small**: 32 to 256 px (512 max for the bridge room atlas). Game uses nearest filtering, so keep texels chunky like your chair. One texture atlas per model if you can. Emissive maps welcome (lamps, screen glow). No normal maps needed. Vertex colors OK. |
 | Materials | 1 to 3 per model (each material is a draw call on phones). Principled BSDF base color + emissive is all the game reads; roughness/metal is used loosely. |
@@ -68,15 +68,28 @@ Add these as Blender **custom properties** on each `ctl_` object (they export as
 | Property | Values | Example |
 |---|---|---|
 | `type` | `knob`, `rotary`, `lever`, `slider`, `button`, `toggle`, `cover` | `knob` |
-| `axis` | local axis it moves on: `x`, `y`, `z` | `z` |
+| `axis` | the object's own **Blender** local axis it moves on: `x`, `y`, `z` (on a desk: z = out of the panel, y = away from the operator, x = to the operator's right) | `z` |
 | `range` | degrees for knob/rotary/lever/toggle/cover, metres for slider/button | `270` |
 | `steps` | number of click positions, 0 = smooth | `16` |
 
-Defaults if you leave them out: knob 270 degrees smooth; rotary 6 steps over 150 degrees; lever 60 degrees; toggle 40 degrees, 2 steps; button 0.01 m press; slider 0.08 m smooth.
+Defaults if you leave them out: knob `z`, 270 degrees smooth; rotary `z`, 6 steps over 150 degrees; lever `x`, 60 degrees; toggle `x`, 40 degrees, 2 steps; cover `x`, 100 degrees; button `z`, 0.012 m press; slider `y`, 0.16 m smooth.
+
+Which way things move is fixed by the game, so you only model the rest pose (the minimum):
+
+| Type | Rest pose you model | What the game does from there |
+|---|---|---|
+| knob, rotary | Pointer at the **minimum**. Default placement: turned anticlockwise by half the range, so the middle of the range points straight away from the operator (a 270-degree knob rests at about 7:30) | Turns **clockwise** seen from above, by `range` |
+| lever, toggle | Leaning **toward the operator** | Tips **away from the operator** by `range` (pushing forward = more) |
+| cover | Closed, hinged on its **far edge** (the side away from the operator), reaching toward the operator over what it guards | **Lifts** up and away by `range` |
+| button | Up | Presses **down** by `range` metres |
+| slider | At the **operator's end** of its slot | Pushes **away from the operator** by `range` metres; the slot runs that way |
+| needle (`ndl_`) | Pointing at the gauge's zero | Sweeps **clockwise** as the operator sees it, 240 degrees by default |
+
+In axis terms: rotations are negative (clockwise looking down the axis from its + end), buttons move toward -axis, sliders toward +axis. If a control of yours ends up moving the wrong way, rotate its object 180 degrees about the axis it moves on and re-apply, rather than changing the code.
 
 ### 3.2 Pivots
 - Knobs, rotaries, needles: origin at the center of the shaft, rotating around the shaft.
-- Levers, toggles, covers: origin at the hinge.
+- Levers, toggles, covers: origin at the hinge. Lever and toggle hinges sit on the panel surface; cover hinges on the cover's far edge.
 - Sliders, buttons: origin at rest position; they translate along `axis`.
 - Keep any fixed base (bezel ring, slot, housing) as a **separate, non-ctl** object so it doesn't move with the control.
 
@@ -96,12 +109,31 @@ So that portrait works, **keep every `ctl_` and `scr_main` inside a central zone
 - `scr_aux`: a smaller secondary screen, aspect **4:3**, drawn at 128x96 px.
 - Model the CRT housing around them as normal geometry.
 
+### 3.6 Reference desk layout and starter files
+The code placeholders are meant as your primitives: same names, pivots, custom properties and proportions the game expects. **Starter files**: `art/placeholders/` in the repo (also in the project folder): `desk_commander.glb` ... `desk_science.glb`, `bridge.glb`, `prop_dicecup_1.glb` and the seven `ship_*.glb`. Import one with File > Import > glTF 2.0 and model over it; every `ctl_`, `lmp_`, `scr_`, `cam_` and empty is already named and placed, with its custom properties set. Change shapes and styling freely; keep the names, the hinge/pivot points and the directions in 3.1.
+
+Desk proportions the cameras are framed for (metres, Blender axes, origin on the floor at the desk's centre):
+
+| Part | Placeholder |
+|---|---|
+| Desk top | 1.10 wide, 0.64 deep, top surface at 0.76 high. The cabinet below is 1.04 x 0.50 and set back so knees fit under the operator's edge |
+| Control panel | 0.84 wide, 0.38 along the slope, sloped **17 degrees, low edge toward the operator** and rising toward the screens (so it faces the operator). Low edge 1.5 cm above the desk top at y = -0.20; high edge at y = +0.16 |
+| Screen riser | 1.04 wide, 0.12 deep, 0.56 tall, behind the panel (y = +0.18 to +0.30). Screens tilted back 8 degrees for reading |
+| `scr_main` / `scr_aux` | 0.45 x 0.30 centred 1.08 high, 8 cm left of centre / 0.20 x 0.15 to its right. Engineer's heat gauge and Commander's resolve bar sit above `scr_aux` |
+| Ready switch | Right end of the panel on every desk (x = +0.34), `lmp_ready` just behind it |
+| Main actions | Left of centre: in landscape the game's decision panel covers the right third of the view, so Execute, Jump, throttle and the like live on the left |
+| Front shelf | The 13 cm strip of desk top between the panel and the operator's edge: `dice_spot` at its right end (x = +0.46), `dice_land` 10 cm toward the middle; a mug at the left end |
+| `seat_operator` | On the floor 0.62 m in front of the desk centre (-Y) |
+| `cam_land` / `cam_port` | (0, -1.00, 1.52) looking at (0, +0.90, 0.92) / (0, -0.94, 1.74) looking at (0, +0.42, 0.86) |
+
+Guarded switches (overloads, arm switches, jammer, resolve, jump spool) have two guard rails either side of the bat. Knobs and rotaries with click steps have tick marks around them on the panel; those, bezels, slots and rails are separate non-`ctl_` objects.
+
 ## 4. Desk control lists
 
 Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; layout and styling are up to you). Every desk also has `ctl_toggle_ready` (big rocker or key switch) and `lmp_ready`.
 
 **`desk_commander.glb`**
-`ctl_lever_execute` (big, heroic, range ~70), `ctl_cover_execute` (flip-up safety cover over it), `ctl_rotary_orders` (6 steps: off, Helm, Engineer, Tactical, Comms, Science), `ctl_toggle_resolve` (spend Resolve to reroll a failed check; a brass guarded switch), `lmp_station_1` ... `lmp_station_6` (crew ready board), `bar_resolve` (morale gauge), `scr_main` (encounter decisions / crew), `scr_aux` (star chart).
+`ctl_lever_execute` (big, heroic, range ~70), `ctl_cover_execute` (a clear hinged hood over the whole lever, lifting away from the operator), `ctl_rotary_orders` (6 steps: off, Helm, Engineer, Tactical, Comms, Science), `ctl_toggle_resolve` (spend Resolve to reroll a failed check; a brass guarded switch), `lmp_station_1` ... `lmp_station_6` (crew ready board), `bar_resolve` (morale gauge), `scr_main` (encounter decisions / crew), `scr_aux` (star chart).
 
 **`desk_helm.glb`**
 `ctl_lever_throttle` (5 steps), `ctl_knob_rudder`, `ctl_toggle_evasive`, `ctl_cover_jump` + `ctl_toggle_jumpspool`, `ctl_button_jump` (big), `lmp_jump`, `scr_main` (hex plotter), `scr_aux`.
@@ -239,14 +271,14 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 
 | Slot (file name) | Status | What the game needs inside it |
 |---|---|---|
-| `bridge.glb` | live | Room shell with the window hole toward -Z (the game puts the desks in a horseshoe in front of it; desk spots are fixed in code for now). Optional `lmp_alert` emissive mesh, pulsed red in combat. |
+| `bridge.glb` | live | Room shell with the window hole toward +Y in Blender (-Z in the game; the game puts the desks in a horseshoe in front of it; desk spots are fixed in code for now). Optional `lmp_alert` emissive mesh, pulsed red in combat. |
 | `desk_commander.glb` | live | Section 4 list, plus `ctl_toggle_resolve`, `cam_land`, `cam_port`, `cam_scope`, `dice_spot`, `dice_land`, `seat_operator`. |
 | `desk_helm.glb` | live | Section 4 list plus the common empties above. |
 | `desk_engineer.glb` | live | Section 4 list (the round heat gauge's needle is `ndl_heat`, rotating on its local Z) plus the common empties. |
 | `desk_tactical.glb` | live | Section 4 list plus the common empties. |
 | `desk_comms.glb` | live | Section 4 list plus the common empties. |
 | `desk_science.glb` | live | Section 4 list plus the common empties. |
-| `ship_raider.glb`, `ship_lancer.glb`, `ship_warden.glb`, `ship_frigate.glb`, `ship_yacht.glb`, `ship_miner.glb`, `ship_tug.glb` | live | Nose forward: +Y in Blender, as in section 2. `hp_1`... (muzzles), `eng_1`... (exhaust), `cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_shields`, `cmp_bridge`. The Art Lab lists missing ones. The game scales ships up for readability, so model at real size. |
+| `ship_raider.glb`, `ship_lancer.glb`, `ship_warden.glb`, `ship_frigate.glb`, `ship_yacht.glb`, `ship_miner.glb`, `ship_tug.glb` | live | Nose toward -Y in Blender, as in section 2. `hp_1`... (muzzles), `eng_1`... (exhaust), `cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_shields`, `cmp_bridge`. The Art Lab lists missing ones. The game scales ships up for readability, so model at real size. |
 | `station_post.glb` | live | Trading post set piece. `lmp_` docking lights optional. |
 | `rig_refinery.glb` | live | Baron's refinery rig (also a port). |
 | `settlement_hab.glb` | live | Settlement habitat rings. |
@@ -265,6 +297,6 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 | `prop_d20.glb` | live | The d20 that hops out. `face_1`...`face_20` are read later; today the die tumbles and lands at random. |
 | `canister_frostcage.glb`, `crystal_frostcage.glb`, `module_coil.glb`, `ship_*` 5.10 extras, `planet_*`, `asteroid_*`, `sky_*.png`, `nebula_cloud.png`, `fx_*.png`, `prop_mug`, `prop_lamp`, `prop_clutter_*`, `crew_parts.glb`, `setpiece_rift`, `setpiece_wreck_field`, `setpiece_leviathan`, UI frames, insignia, logo | later | As specced above. The space scene uses code-drawn planets, stars and haze for now. |
 
-**Placeholder look today**: boxes and cylinders in brown and brass with station-coloured trim, glowing CRT screens, chunky knobs and levers. Your desks only need to match the node names; layout and style are yours, as long as controls stay inside the 0.9 m central zone so portrait phones can see them.
+**Placeholder look today**: boxes and cylinders in brown and brass with station-coloured trim, glowing CRT screens, chunky knobs and levers, on a panel sloped toward the operator. Start from the files in `art/placeholders/` (section 3.6). Your desks only need to match the node names and motion directions; layout and style are yours, as long as controls stay inside the 0.9 m central zone so portrait phones can see them.
 
 **Touch areas**: the game builds an invisible, enlarged touch box around each control. If a control has an odd shape, add a simple `hit_<id>` box (for example `hit_lever_execute`) and the game will use that instead.

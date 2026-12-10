@@ -17,7 +17,8 @@ Also: tokens are precious; placeholder art stays cheap because Bryn's models rep
 - `npm install` then `npm run build` -> `dist/dustwake.html` (commit the built file; it is the deliverable).
 - `node tools/sim.mjs 40`: headless all-AI balance sim (pure logic).
 - `tools/test/*.cjs`: Playwright smoke and multiplayer tests (see `tools/test/README.md`). In Claude cloud sessions Playwright and Chromium are preinstalled; launch Chromium with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` for WebGL.
-- Debug hooks in the page: `window.__dw` (session), `window.__dbg` (`startEncounter`, `startCombat`, `dispatch`, `ctlPos`, `loadArt`).
+- Debug hooks in the page: `window.__dw` (session), `window.__dbg` (`startEncounter`, `startCombat`, `dispatch`, `ctlPos`, `loadArt`, `S` scene state; `S.camOverride` and `ctl.pin` are used by `tools/test/inspect.cjs` for close-ups).
+- `node tools/export-placeholders.mjs` -> `art/placeholders/*.glb`: the placeholder models as Bryn's starter files. Re-run it whenever a placeholder desk, ship or the bridge changes.
 
 ## Code map (`src/`)
 - `index.html`, `style.css`: shell and DOM overlay styles; the build inlines everything.
@@ -35,7 +36,7 @@ Also: tokens are precious; placeholder art stays cheap because Bryn's models rep
 The host (or solo player) holds `G` (`{roster, memorial, run, ...}`, plain JSON). Every input becomes an action passed to `act(G, a, ctx)`. Guests send actions to the host and receive full snapshots. Each Execute resolves the turn and leaves an event list in `run.ev` (with `run.evseq`); clients animate those events (tracers, dice, banners, sounds). Plans per station live in `run.plans`; AI-held stations are filled by `aiPlan`.
 
 ## Art contract
-Bryn's `.glb` files replace placeholders by slot name; interactive parts are found by node name. The contract is `docs/bryn-asset-spec.md` (section 3 for prefixes, section 4 per desk, section 10 for every slot the build loads). If you add a control or slot, update that spec in the same change.
+Bryn's `.glb` files replace placeholders by slot name; interactive parts are found by node name. The contract is `docs/bryn-asset-spec.md` (section 3 for prefixes, section 4 per desk, section 10 for every slot the build loads). If you add a control or slot, update that spec in the same change. Desk frame: operator on +Z (Blender -Y), window -Z, +X = operator's right; `ctl_` axes are Blender local axes with fixed motion directions per type (spec 3.1, `AXIS`/`ROT_SIGN`/`MOVE_SIGN` in scene.js).
 
 ## Conventions
 - Keep everything JSON-serializable in `G`; use the seeded RNG in `run.rng` for game logic (never `Math.random` in rules).

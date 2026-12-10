@@ -19,7 +19,7 @@ window.__dw = SES; // handy for debugging in the console
 import { startEncounter } from './game.js';
 import { startCombat } from './combat.js';
 window.__pick = (x, y) => SC.pick(x, y);
-window.__dbg = { startEncounter, startCombat, dispatch: a => dispatch(a), ctlPos: (role, name) => SC.ctlScreenPos(role, name), loadArt: (n, b) => SC.loadArt(n, b) };
+window.__dbg = { startEncounter, startCombat, dispatch: a => dispatch(a), ctlPos: (role, name) => SC.ctlScreenPos(role, name), loadArt: (n, b) => SC.loadArt(n, b), S: SC.S };
 
 // ---------------- roles held by humans ----------------
 export function humans() {
