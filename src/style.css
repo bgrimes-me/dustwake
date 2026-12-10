@@ -99,3 +99,19 @@ ol{padding-left:20px}
 .glyphs .tag{margin:2px 2px 0 0} .glyphs .tag b{color:#d0b0ff;font-size:11px} .reply{margin-top:4px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
 svg.glyph{stroke:#e8d8ff;fill:#e8d8ff;stroke-width:0.55;stroke-linecap:square;background:#1a1226;border:1px solid #b88ae866;border-radius:3px}
 .clue{color:#d8ffd0;font-size:13px}
+#tip.wide{white-space:normal;max-width:min(300px,86vw);text-align:left;line-height:1.35}
+#tip b{color:var(--amber)}#tip span{color:#d8cfbf;font-size:12px}#tip i{color:#9a9080;font-style:normal;font-size:11px}
+#flow{margin:0 calc(4px + var(--sar)) 0 calc(4px + var(--sal));background:#0a0806d0;border:1px solid var(--edge);border-radius:4px;padding:3px 8px;font-size:12px;line-height:1.35;max-width:640px;pointer-events:none}
+#flow:empty{display:none}
+#flow .ph{display:flex;gap:5px;align-items:center;flex-wrap:wrap;color:#9a9080}
+#flow .ph .md{color:var(--amber);font-weight:bold;margin-right:4px}
+#flow .ph i{font-style:normal;padding:0 5px;border-radius:3px;color:#6a6258;font-size:11px;letter-spacing:.05em}
+#flow .ph i.done{color:#7ed060}
+#flow .ph i.on{background:var(--amber);color:#000}
+#flow .ph b{color:#4a443c;font-weight:normal}
+#flow .ph .wt{margin-left:auto;color:#c8bca8;font-size:11px}
+#flow .nx{color:#f0e6d2}
+.jobs{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin-top:4px;color:#e8d8a0}
+.jobs .warn{color:#ffb040}.jobs .bad{color:#ff6050}.jobs.none{color:#9a9080;margin:4px 0 0}
+button.rdy.exec{background:#7a2a1a;border-color:#e0504a;color:#ffe0c0}
+@media (max-width:520px){ #flow{font-size:11px} #flow .ph .wt{display:none} }

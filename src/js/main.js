@@ -9,7 +9,7 @@ import { autosave, loadAuto, loadProfile, saveProfile, loadSettings, saveSetting
 import { sfx, unlock, music, A, setVolumes } from './audio.js';
 import { NET, broadcast, send, toHost, leave } from './net.js';
 import { UI, initUI, renderHUD, showMenu, toast, ticker, flashExecuteWarn, openOverlay, closeOverlay } from './ui.js';
-import { uid, clamp, hdist, hxy } from './util.js';
+import { uid, clamp, hdist, hxy, esc } from './util.js';
 
 export const SES = {
   G: null, local: 'commander', seats: {}, players: {}, profile: null, settings: null,
@@ -96,6 +96,44 @@ for (let i = 0; i < 4; i++) {
 }
 for (const r of ROLES) BIND[r].ctl_toggle_ready = { label: 'READY', get: () => SES.G.run.ready[r] ? 1 : 0, set: v => dispatch({ type: 'ready', st: r, val: v }) };
 
+// What each control does, for hover and long-press tips. Functions get the run so the text can follow the situation.
+const md = r => r && r.mode;
+const stg = r => r && r.mode === 'enc' && encStage(r);
+export const HELP = {
+  ctl_lever_execute: r => 'Ends the turn: everyone\'s plans play out together. Lift the safety cover, then drag the lever up.',
+  ctl_cover_execute: 'Safety cover over the EXECUTE lever. Click to lift it.',
+  ctl_rotary_orders: 'Point at a station to give its next check +2. Click to step, or drag sideways.',
+  ctl_toggle_resolve: 'ON: a failed check spends 1 Resolve (★) to reroll.',
+  ctl_toggle_ready: r => SES.local === 'commander' ? 'Flip when your plan is set.' : 'Flip when your plan is set. The Commander executes once everyone is ready.',
+  ctl_lever_throttle: r => md(r) === 'combat' ? 'How many hexes we move this turn. Each step costs engine power.' : md(r) === 'mine' ? 'Hold at 1 to keep station over the pocket.' : 'Throttle. Out here it sets cruise; plot a jump on your screen.',
+  ctl_knob_rudder: 'Turns the ship at the end of the turn, after moving. Points our guns.',
+  ctl_toggle_evasive: 'Jink and weave: harder to hit, costs 1 engine power and spoils our own aim a little.',
+  ctl_cover_jump: 'Safety cover over the JUMP button.',
+  ctl_toggle_jumpspool: 'Spool the jump drive. Two turns spooled, then JUMP escapes the fight.',
+  ctl_button_jump: 'Emergency jump out of a fight (needs 2 turns of spool). Costs fuel and shakes the hold.',
+  ctl_knob_reactor: 'Reactor output: the power to split across the sliders. Above 6 runs hot and adds heat.',
+  ctl_button_purge: r => md(r) === 'mine' ? 'Vent the mining coil before it blows.' : 'Dump heat now. A coolant canister (❄) dumps 8; dry, it dumps 5 and halves the reactor next turn.',
+  ctl_slider_engines: 'Power to engines: each point is one hex of movement, plus evasive and jump spool.',
+  ctl_slider_weapons: r => md(r) === 'mine' ? 'Weapons power drives the mining coil.' : 'Power to weapons: each armed gun needs its share.',
+  ctl_slider_radiators: 'Power to the radiators: vents more heat at the end of each turn. Heat is our only shield.',
+  ctl_slider_sensors: 'Power to sensors: needed for Science scans and Comms jamming.',
+  ctl_slider_life: 'Life support. Starve it and the crew takes stress.',
+  ctl_knob_vanes: 'Radiator vanes: point them at the enemy with energy guns. Energy hits on that face add half heat.',
+  ctl_knob_freq: r => stg(r) && stg(r).glyph ? 'Pick a glyph. RESPOND adds it to your reply, HAIL deletes one.' : 'Tune the receiver. Match a signal and the static clears.',
+  ctl_rotary_band: 'Radio band A to D. Signals live on one band.',
+  ctl_toggle_jam: 'Jam their targeting: they hit less. Uses sensor power.',
+  ctl_button_hail: r => md(r) === 'combat' ? 'Demand surrender. Works best when they are hurt or overheating.' : stg(r) && stg(r).glyph ? 'Delete the last glyph of your reply.' : 'Open a channel.',
+  ctl_button_respond: r => stg(r) && stg(r).glyph ? 'Add the glyph under the knob to your reply (3 max).' : 'Back a Comms option in the decision panel.',
+  ctl_button_broadcast: 'Ping the whole crew: flashes your station on every screen.',
+  ctl_knob_sweep: r => stg(r) && stg(r).deduce ? 'Select a suspect on the bench. Commit with the Science option.' : md(r) === 'mine' ? 'Sweep for the density peak: the coil bites hardest there.' : 'Sensor sweep. Match the reading on your screen.',
+  ctl_rotary_mode: 'Sensor mode: EM, gravimetric, bio or chem. Each scan reads with the mode you set.',
+  ctl_button_scan: r => md(r) === 'combat' ? 'Scan the selected contact: shows its weak points and its next move.' : 'Scan with the current mode.',
+  ctl_button_probe: 'Launch a probe (◎). In a fight it decoys torpedoes.',
+};
+for (let i = 1; i <= 5; i++) HELP['ctl_toggle_overload_' + i] = 'Overload this bus for a big boost this turn. Adds heat, and it can burn the system out.';
+for (let i = 1; i <= 4; i++) { HELP['ctl_toggle_arm_' + i] = r => { const w = r && r.ship.weapons[i - 1], W = w && WEAPONS[w]; return !W ? 'Empty hardpoint.' : `Arm the ${W.name}. ${W.kind === 'energy' ? 'Energy: piles heat on the target, and warms us too.' : W.homing ? 'Torpedo: flies a few hexes a tick and chases its target.' : 'Kinetic: hits at once up close, flies (and can be dodged) beyond ' + W.spd + ' hexes.'}`; }; HELP['ctl_rotary_tick_' + i] = 'Which of the four ticks this gun fires on. Fire when the target is in your arc.'; }
+export function ctlHelp(name) { const h = HELP[name]; return typeof h === 'function' ? h(SES.G && SES.G.run) : h || ''; }
+
 function commsButton(kind) {
   const run = SES.G.run;
   if (kind === 'broadcast') { if (NET.role === 'guest') toHost({ t: 'ping', from: SES.local }); else { broadcast({ t: 'ping', from: SES.local }); } toast('Comms: listen up!'); sfx('alarm'); return; }
@@ -114,6 +152,7 @@ function commsButton(kind) {
   } else toast('Nobody on the line.');
 }
 let execArmedAt = 0;
+export function execButton() { P().commander.cover = 1; SC.setCtl('commander', 'ctl_cover_execute', 1); SC.setCtl('commander', 'ctl_lever_execute', 1); setTimeout(() => SC.setCtl('commander', 'ctl_lever_execute', 0), 400); pullExecute(); }
 function pullExecute() {
   const run = SES.G.run; if (!run) return;
   if (!P().commander.cover) return toast('Flip up the safety cover first.');
@@ -140,6 +179,11 @@ function onDown(e) {
   const b = BIND[h.role] && BIND[h.role][h.name]; if (!b) return;
   const cur = b.get();
   drag = { h, b, y0: e.clientY, x0: e.clientX, v0: cur, moved: false, last: cur };
+  if (e.pointerType === 'touch') { // long press = what is this?
+    const ev = { clientX: e.clientX, clientY: e.clientY };
+    drag.lp = setTimeout(() => { if (drag && !drag.moved) { drag.long = 1; tip(b, b.get(), ev, ctlHelp(h.name)); } }, 450);
+    if (h.type === 'toggle' || h.type === 'cover' || h.type === 'button') { drag.defer = 1; return; }
+  }
   if (h.type === 'toggle' || h.type === 'cover') { const nv = cur ? 0 : 1; b.set(nv); SC.setCtl(h.role, h.name, nv); sfx('toggle'); tip(b, nv, e); drag = null; SES.dirty++; return; }
   if (h.type === 'button') { b.set(1); sfx('button'); const c = SC.S.ctl[h.role][h.name]; c.v = 1; setTimeout(() => { c.v = 0; }, 160); tip(b, b.get(), e); drag = null; SES.dirty++; return; }
   tip(b, cur, e);
@@ -147,24 +191,56 @@ function onDown(e) {
 function onMove(e) {
   if (!drag) return; const { h, b } = drag;
   const dy = drag.y0 - e.clientY, dx = e.clientX - drag.x0;
-  if (Math.abs(dy) + Math.abs(dx) > 6) drag.moved = true;
+  if (Math.abs(dy) + Math.abs(dx) > 6) { drag.moved = true; clearTimeout(drag.lp); }
+  if (drag.defer) return;
   const span = h.type === 'slider' ? 110 : h.type === 'lever' ? 140 : 150;
   const steps = h.steps > 1 ? h.steps : 0;
-  let t = (steps ? drag.v0 / (steps - 1) : drag.v0) + (dy + dx * 0.4) / span;
+  // Dials lie on the panel and turn clockwise with a rightward drag; sliders and levers push away with an upward drag.
+  const dial = h.type === 'knob' || h.type === 'rotary';
+  let t = (steps ? drag.v0 / (steps - 1) : drag.v0) + (dial ? dx + dy * 0.15 : dy + dx * 0.15) / (dial ? 170 : span);
   t = clamp(t, 0, 1);
   let v = steps ? Math.round(t * (steps - 1)) : t;
   if (h.name === 'ctl_lever_execute') { SC.setCtl(h.role, h.name, t); if (t >= 0.9) { drag = null; b.set(1); setTimeout(() => SC.setCtl('commander', 'ctl_lever_execute', 0), 400); } return; }
   if (v !== drag.last) { drag.last = v; b.set(v); SC.setCtl(h.role, h.name, v); sfx(h.type === 'slider' ? 'slide' : h.type === 'lever' ? 'slide' : 'knob'); tip(b, v, e); SES.dirty++; }
 }
-function onUp() {
-  if (!drag) return; const { h, b } = drag;
+function pressNow(h, b, e) {
+  const cur = b.get();
+  if (h.type === 'toggle' || h.type === 'cover') { const nv = cur ? 0 : 1; b.set(nv); SC.setCtl(h.role, h.name, nv); sfx('toggle'); tip(b, nv, e); }
+  else { b.set(1); sfx('button'); const c = SC.S.ctl[h.role][h.name]; c.v = 1; setTimeout(() => { c.v = 0; }, 160); tip(b, b.get(), e); }
+  SES.dirty++;
+}
+function onUp(e) {
+  if (!drag) return; const { h, b } = drag; clearTimeout(drag.lp);
+  if (drag.defer) { const d = drag; drag = null; if (!d.long && !d.moved) pressNow(h, b, e); return; }
+  if (drag.long && !drag.moved) { drag = null; return; }
   if (!drag.moved && h.type === 'rotary') { const v = (b.get() + 1) % h.steps; b.set(v); SC.setCtl(h.role, h.name, v); sfx('knob'); }
   if (h.name === 'ctl_lever_execute') SC.setCtl('commander', 'ctl_lever_execute', 0);
-  drag = null; hideTip(); SES.dirty++;
+  drag = null; clearTimeout(tipT); tipT = setTimeout(hideTip, 900); SES.dirty++;
 }
 let tipEl, tipT;
-function tip(b, v, e) { tipEl = tipEl || document.getElementById('tip'); tipEl.textContent = b.fmt ? b.fmt(v) : `${b.label}: ${typeof v === 'number' && v % 1 ? Math.round(v * 100) : v === 1 && b.label.match(/^(Evasive|Jammer|Arm|Overload|READY|Spend|Jump spool)/) ? 'ON' : v === 0 && b.label.match(/^(Evasive|Jammer|Arm|Overload|READY|Spend|Jump spool)/) ? 'OFF' : v}`; tipEl.style.left = clamp(e.clientX, 60, innerWidth - 60) + 'px'; tipEl.style.top = Math.max(10, e.clientY - 70) + 'px'; tipEl.style.opacity = 1; clearTimeout(tipT); tipT = setTimeout(hideTip, 1400); }
-function hideTip() { if (tipEl) tipEl.style.opacity = 0; }
+const ONOFF = /^(Evasive|Jammer|Arm|Overload|READY|Spend|Jump spool)/;
+function valText(b, v) { if (b.fmt) { const o = b.fmt(v), w = b.label.toLowerCase().split(' ')[0]; return o.toLowerCase().includes(w) ? o : b.label + ': ' + o; } return `${b.label}: ${typeof v === 'number' && v % 1 ? Math.round(v * 100) : v === 1 && ONOFF.test(b.label) ? 'ON' : v === 0 && ONOFF.test(b.label) ? 'OFF' : v}`; }
+function placeTip(x, y) { tipEl.style.left = clamp(x, 120, innerWidth - 120) + 'px'; tipEl.style.top = Math.max(10, y - 30 - tipEl.offsetHeight) + 'px'; tipEl.style.opacity = 1; }
+function tip(b, v, e, help, stay) {
+  tipEl = tipEl || document.getElementById('tip');
+  const own = drag ? drag.h.role : SES.local, other = own !== SES.local ? ` <i>(${ROLE_NAME[own]})</i>` : '';
+  tipEl.innerHTML = `<b>${esc(valText(b, v))}</b>${other}${help ? `<br><span>${esc(help)}</span>` : ''}`; tipEl.classList.toggle('wide', !!help);
+  placeTip(e.clientX, e.clientY); clearTimeout(tipT); if (!stay) tipT = setTimeout(hideTip, help ? 4000 : 1400);
+}
+function hideTip() { if (tipEl) tipEl.style.opacity = 0; hoverKey = ''; }
+// Hover (mouse) shows what a control does; on touch a long press does the same.
+let hoverKey = '', hoverAt = 0;
+function onHover(e) {
+  if (drag || e.pointerType === 'touch' || !SES.G || !SES.G.run || !SES.inGame) return;
+  const now = performance.now(); if (now - hoverAt < 60) return; hoverAt = now;
+  const h = SC.pick(e.clientX, e.clientY), cv = document.getElementById('gl');
+  if (!h) { if (hoverKey) hideTip(); cv.style.cursor = ''; return; }
+  if (h.kind === 'screen') { cv.style.cursor = 'pointer'; if (h.which === 'main' && !SC.S.scope) { const k = 'scr' + h.role; if (hoverKey !== k) { hoverKey = k; tipEl = tipEl || document.getElementById('tip'); tipEl.innerHTML = '<b>Station screen</b><br><span>Click to lean in, then click on it to plot, target, or pick.</span>'; tipEl.classList.add('wide'); placeTip(e.clientX, e.clientY); clearTimeout(tipT); } } else if (hoverKey) hideTip(); return; }
+  const b = BIND[h.role] && BIND[h.role][h.name]; if (!b) { cv.style.cursor = ''; return; }
+  cv.style.cursor = h.type === 'knob' || h.type === 'rotary' ? 'ew-resize' : h.type === 'slider' || h.type === 'lever' ? 'ns-resize' : 'pointer';
+  const k = h.role + h.name + JSON.stringify(b.get());
+  if (k !== hoverKey) { hoverKey = k; tip(b, b.get(), e, ctlHelp(h.name), true); } else placeTip(e.clientX, e.clientY);
+}
 
 function screenTap(h) {
   const run = SES.G.run, role = h.role, W = h.which === 'main' ? 240 : 128, H = h.which === 'main' ? 160 : 96;
@@ -382,7 +458,7 @@ function boot() {
   SC.setStation('commander', true);
   addEventListener('resize', () => { SC.resize(); SES.dirty++; });
   cv.addEventListener('pointerdown', onDown, { passive: false });
-  addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
+  addEventListener('pointermove', onMove); addEventListener('pointermove', onHover); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
   ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => unlock(), { passive: true }));
   initUI();
   artAll().then(async all => { for (const k in all) try { await SC.loadArt(k, all[k]); } catch (e) { } });

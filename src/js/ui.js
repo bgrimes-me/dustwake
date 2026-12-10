@@ -1,9 +1,9 @@
 // DOM overlay: menus, HUD, encounter decision panel, port, chart, log, saves, settings, crew (multiplayer), Art Lab.
 // Dense text lives here, crisp at screen resolution; the 3D scene stays crunchy behind it.
-import { SES, dispatch, hop, humans, newSoloRun, startGameView, setG, BIND } from './main.js';
+import { SES, dispatch, hop, humans, newSoloRun, startGameView, setG, BIND, execButton } from './main.js';
 import * as SC from './scene.js';
 import { ROLES, ROLE_NAME, ROLE_ABBR, ROLE_COLOR, TRAITS, SPECIES, WEAPONS, MODULES, GRADES, NODE_TYPES, CONTRACT_TYPES, COMP_NAME, HULLS, STAKES, FACTION_KINDS, ENDINGS, CHAINS } from './data.js';
-import { encStage, optAvailable, ENC, encText, contractText, neighbors, lockOn, resoOn, glyphLang, replyIntent, deducePick, deduceClues, portGivers, giverById, giverLine, giverMood, COMP_TEXT } from './game.js';
+import { encStage, optAvailable, ENC, encText, contractText, neighbors, jumpsTo, lockOn, resoOn, glyphLang, replyIntent, deducePick, deduceClues, portGivers, giverById, giverLine, giverMood, COMP_TEXT } from './game.js';
 import { glyphSVG, parse, LANGS, MODES } from './puzzles.js';
 import { crewAt, crewById, checkMods, attWord, LEVELS } from './rules.js';
 import { exportSave, importSave, saveSettings, saveProfile, autosave, artPut, artDel } from './save.js';
@@ -84,6 +84,7 @@ export function renderHUD() {
     const rd = run.ready[r];
     return `<button class="seat ${me ? 'me' : ''} ${rd ? 'rd' : ''}" data-hop="${r}" style="--c:${ROLE_COLOR[r]}"><b>${ROLE_ABBR[r]}</b><span>${c ? esc(c.name.split(' ')[0]) : '—'}${c && c.injured ? ' ✚' : ''}</span><em>${esc(who)}${rd ? ' ✓' : ''}</em></button>`;
   }).join('');
+  $('#flow').innerHTML = flowHTML();
   $('#scopeback').classList.toggle('on', SC.S.scope);
   $('#panel').classList.toggle('scoped', SC.S.scope);
   renderPanel();
@@ -100,7 +101,53 @@ function hint() {
   const h = (H[run.mode] || {})[r] || '';
   return `${h} ${['combat', 'mine', 'map', 'enc'].includes(run.mode) ? tail : ''}`;
 }
-function readyBtn() { const r = SES.local, rd = SES.G.run.ready[r]; return r === 'commander' ? '' : `<button class="rdy ${rd ? 'on' : ''}" data-ready="${rd ? 0 : 1}">${rd ? 'READY ✓' : 'READY'}</button>`; }
+function readyBtn() { const r = SES.local, rd = SES.G.run.ready[r]; return r === 'commander' ? `<button class="rdy exec" data-x="exec" title="Same as lifting the cover and pulling the red lever">EXECUTE ▸</button>` : `<button class="rdy ${rd ? 'on' : ''}" data-ready="${rd ? 0 : 1}">${rd ? 'READY ✓' : 'READY'}</button>`; }
+
+// ---------------- turn flow and next step ----------------
+// One strip under the crew: the turn's phase, who we're waiting on, and the one thing to do next at this station.
+const PH4 = ['PLAN', 'READY', 'EXECUTE', 'RESOLVE'];
+function flowHTML() {
+  const G = SES.G, run = G.run, r = SES.local, hs = humans(), now = performance.now();
+  const anim = SES.anim && SES.anim.until > now, live = ['map', 'enc', 'combat', 'mine'].includes(run.mode) && !(run.enc && run.enc.done);
+  const turn = run.mode === 'combat' ? run.combat.turn + 1 : run.mode === 'enc' && run.enc ? run.enc.turn + 1 : run.mode === 'mine' && run.mine ? run.mine.turn + 1 : 0;
+  const waiting = [...hs].filter(x => x !== 'commander' && !run.ready[x]);
+  const cmdHuman = hs.has('commander');
+  let ph = anim ? 3 : !live ? -1 : waiting.length ? (run.ready[r] ? 1 : 0) : 2;
+  const pills = live || anim ? PH4.map((p, i) => `<i class="${i === ph ? 'on' : i < ph ? 'done' : ''}">${p}</i>`).join('<b>›</b>') : '';
+  const what = { map: 'Between jumps', enc: 'Encounter', combat: 'Combat', mine: 'Mining', port: 'Docked', combatEnd: 'After the fight', over: 'Run over' }[run.mode] || '';
+  const wait = anim ? 'playing out' : !live ? '' : waiting.length ? 'waiting on ' + waiting.map(x => ROLE_ABBR[x]).join(' ') : cmdHuman ? (r === 'commander' ? 'crew is ready: your call' : 'ready: Commander executes') : 'executing';
+  return `<div class="ph"><span class="md">${what}${turn ? ' · turn ' + turn : ''}</span>${pills}${wait ? `<span class="wt">${esc(wait)}</span>` : ''}</div><div class="nx">▸ ${esc(nextStep(run, r, anim))}</div>`;
+}
+function nextStep(run, r, anim) {
+  const P = run.plans, hs = humans(), st = run.mode === 'enc' && encStage(run), ready = run.ready[r];
+  const done = r === 'commander' ? 'Pull EXECUTE (the lever under the red cover, or the button below).' : ready ? 'You\'re ready. Waiting on the crew.' : 'Then flip READY.';
+  if (anim) return 'Watch the turn play out. Rolls show on your screen.';
+  switch (run.mode) {
+    case 'map': {
+      if (run.map.plot == null) return r === 'helm' ? 'Click your screen, then click a lit system next to ours to plot the jump.' : 'Helm plots the next jump. Or open the Star chart and pick one yourself.';
+      const n = run.map.nodes[run.map.plot]; const k = run.contracts.find(c => !c.done && !c.failed && c.dest === n.id);
+      return `Course set for the ${NODE_TYPES[n.type].name.toLowerCase()}${k ? ' (a job ends there)' : ''}. ${r === 'commander' ? 'Pull EXECUTE to jump.' : ready ? 'Waiting on the crew.' : 'Flip READY to jump.'}`;
+    }
+    case 'enc': {
+      if (run.enc.done) return 'Press Continue.';
+      if (st && st.glyph && r === 'comms') return 'Turn the knob to pick glyphs, RESPOND adds one, HAIL deletes. Match the phrase you mean, then back your option. ' + done;
+      if (st && st.deduce && r === 'science') return 'Set a mode and SCAN to read the bench, turn the sweep to the suspect, then back your option. ' + done;
+      const mine = st && st.opts.some((o, i) => o.st === r && !optAvailable(SES.G, o).hidden);
+      if (r === 'commander') return 'Read the options. Crew back the ones they like; click one to choose it, then EXECUTE.';
+      return (mine ? `Click an option marked ${ROLE_ABBR[r]} to back it.` : 'Nothing for your station here: back any option to vote.') + ' ' + done;
+    }
+    case 'combat': return (hint().split('. ')[0] + '. ') + done;
+    case 'mine': return hint().split(' Flip')[0] + ' ' + (r === 'commander' ? 'EXECUTE runs the coil a turn; Stow coil ends it.' : done);
+    case 'port': return 'Sell cargo, repair, take a job from Who\'s hiring, then Leave port.';
+    case 'combatEnd': return 'Press Continue.';
+    case 'over': return 'Start a new run: your surviving crew carries on.';
+  }
+  return '';
+}
+function jobsHTML() {
+  const run = SES.G.run, ks = run.contracts.filter(k => !k.done && !k.failed); if (!ks.length) return '<p class="jobs none">No jobs. Dock at a trading post, rig or settlement to find work.</p>';
+  return '<div class="jobs">' + ks.map(k => { const d = jumpsTo(run, run.map.cur, k.dest), left = k.deadline - run.jumps, late = left < d; return `<span class="${late ? 'bad' : left <= d + 1 ? 'warn' : ''}">◆ ${esc(CONTRACT_TYPES[k.type].label)} · ${d === Infinity ? 'no route' : d + ' jump' + (d === 1 ? '' : 's')} · ${left >= 0 ? left + ' left' : 'late'}</span>`; }).join('') + '</div>';
+}
 
 function renderPanel() {
   const G = SES.G, run = G.run, el = $('#panel');
@@ -111,7 +158,7 @@ function renderPanel() {
   else if (run.mode === 'over') html = overPanel();
   else if (run.mode === 'mine' && run.mine) html = `<div class="card"><h3>Mining · turn ${run.mine.turn}</h3><p>${(run.mine.last || ['Coil warming up.']).map(esc).join('<br>')}</p><p class="hint">${esc(hint())}</p><div class="row">${readyBtn()}<button data-act="endMining">Stow coil</button></div></div>`;
   else if (run.mode === 'combat') html = `<div class="card slim"><div class="row tight">${readyBtn()}${foeList()}<button class="mini" data-x="tips">?</button></div>${UI.tips ? `<p class="hint">${esc(hint())}</p>` : ''}</div>`;
-  else if (run.mode === 'map') html = `<div class="card slim"><div class="row tight">${readyBtn()}<button data-x="chart">Star chart</button>${run.map.plot != null ? `<span class="tag">Plotted: ${esc(NODE_TYPES[run.map.nodes[run.map.plot].type].name)}</span>` : '<span class="tag">No course plotted</span>'}<button class="mini" data-x="tips">?</button></div>${UI.tips ? `<p class="hint">${esc(hint())}</p>` : ''}</div>`;
+  else if (run.mode === 'map') html = `<div class="card slim"><div class="row tight">${readyBtn()}<button data-x="chart">Star chart</button>${run.map.plot != null ? `<span class="tag">Plotted: ${esc(NODE_TYPES[run.map.nodes[run.map.plot].type].name)}</span>` : '<span class="tag">No course plotted</span>'}<button class="mini" data-x="tips">?</button></div>${jobsHTML()}${UI.tips ? `<p class="hint">${esc(hint())}</p>` : ''}</div>`;
   if (run.ending) html = `<div class="card ending"><h3>${esc((ENDINGS[run.ending] || ['An ending'])[0])}</h3><p>${esc((ENDINGS[run.ending] || ['', ''])[1])}</p><p class="hint">The run goes on. Keep flying deeper, or rest on this.</p><button data-act="dismissEnding" class="go">Keep flying</button></div>`;
   if (UI.folded && html.includes('<h3>')) html = html.replace('class="card', 'class="card folded');
   html = html.replace(/<h3>([\s\S]*?)<\/h3>/, (m, t) => `<div class="hd"><h3>${t}</h3><button class="fold" data-x="fold" aria-label="Fold">${UI.folded ? '\u25b4' : '\u25be'}</button></div>`);
@@ -352,6 +399,7 @@ async function onClick(e) {
     case 'fs': fullscreen(); break;
     case 'pause': pauseMenu(); break;
     case 'tips': UI.tips = !UI.tips; renderHUD(); break;
+    case 'exec': execButton(); break;
     case 'fold': UI.folded = !UI.folded; renderHUD(); break;
     case 'close': closeOverlay(); break;
     case 'log': logOverlay(); break;

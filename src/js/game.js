@@ -92,6 +92,26 @@ export const neighbors = (run, id) => run.map.edges.filter(e => e[0] === id || e
 export const forwardNeighbors = (run, id) => run.map.edges.filter(e => e[0] === id).map(e => e[1]);
 
 // ---------------- jumping and arrival ----------------
+// Jumps between two systems (breadth-first over the lanes); Infinity if cut off
+export function jumpsTo(run, a, b) {
+  if (a === b) return 0; const seen = new Set([a]); let fr = [a];
+  for (let d = 1; fr.length && d < 40; d++) { const nx = []; for (const x of fr) for (const n of neighbors(run, x)) { if (n === b) return d; if (!seen.has(n)) { seen.add(n); nx.push(n); } } fr = nx; }
+  return Infinity;
+}
+// AI Helm picks the next jump when nobody at Helm does: toward the nearest open job, a port when hurting, else deeper.
+export function aiHelmPlot(run) {
+  const M = run.map, s = run.ship, cur = M.nodes[M.cur], jobs = run.contracts.filter(k => !k.done && !k.failed);
+  let best = null;
+  for (const n of neighbors(run, M.cur)) {
+    const N = M.nodes[n]; let sc = (N.c - cur.c) * 2;
+    for (const k of jobs) { const d = jumpsTo(run, n, k.dest); if (d < 6) sc += 6 - d + (k.deadline - run.jumps <= d + 1 ? 3 : 0); }
+    if ((s.hull < s.hullMax * 0.5 || s.fuel <= 2) && ['port', 'rig', 'hab'].includes(N.type)) sc += 6;
+    if (N.visited) sc -= 3;
+    sc -= n * 0.001;
+    if (!best || sc > best.sc) best = { n, sc };
+  }
+  if (best) { M.plot = best.n; run.plans.helm.plot = best.n; }
+}
 export function canJump(run, to) { return run.mode === 'map' && neighbors(run, run.map.cur).includes(to); }
 export function doJump(G, to) {
   const run = G.run, s = run.ship;
@@ -661,6 +681,7 @@ export function aiPlan(G, humans, roles = ROLES) {
     else if (run.mode === 'mine') aiMine(G, r);
     else if (run.mode === 'enc') aiEnc(G, r);
     else if (r === 'engineer') aiEngineer(G);
+    else if (r === 'helm' && run.mode === 'map' && run.map.plot == null) aiHelmPlot(run);
   }
   if (run.mode === 'combat' && !humans.has('engineer')) aiEngineer(G);
 }
