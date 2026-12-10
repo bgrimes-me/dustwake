@@ -12,7 +12,8 @@ const out = path.join(root, 'art/placeholders');
 const entry = `
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { buildDesk, buildBridge, buildShipPlaceholder } from './src/js/scene.js';
+import { buildDesk, buildBridge, buildShipPlaceholder, buildSetpiece, SCENE_SLOT } from './src/js/scene.js';
+import { buildChair, buildDiceCup, buildMug, buildCanister, SHIP_SLOTS } from './src/js/models.js';
 import { ROLES } from './src/js/data.js';
 const ex = new GLTFExporter();
 function clean(g) { // sprites (engine glow) become plain empties; the game draws the glow itself
@@ -20,11 +21,13 @@ function clean(g) { // sprites (engine glow) become plain empties; the game draw
   for (const s of sw) { const e = new THREE.Object3D(); e.name = s.name; e.position.copy(s.position); s.parent.add(e); s.parent.remove(s); }
   return g;
 }
-function dicecup() { const g = new THREE.Group(); g.name = 'prop_dicecup_1'; const c = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.075, 8), new THREE.MeshLambertMaterial({ color: '#8a8070' })); c.position.y = 0.0375; g.add(c); const m = new THREE.Object3D(); m.name = 'cup_mouth'; m.position.y = 0.075; g.add(m); return g; }
 window.exportAll = async () => {
   const items = ROLES.map(r => ['desk_' + r, buildDesk(r)]);
-  items.push(['bridge', buildBridge()], ['prop_dicecup_1', dicecup()]);
-  for (const s of ['raider', 'lancer', 'warden', 'frigate', 'yacht', 'miner', 'tug']) items.push(['ship_' + s, buildShipPlaceholder('ship_' + s)]);
+  items.push(['bridge', buildBridge()], ['chair_1', buildChair()], ['prop_mug', buildMug()], ['canister_frostcage', buildCanister()]);
+  for (let n = 1; n <= 4; n++) items.push(['prop_dicecup_' + n, buildDiceCup(n)]);
+  for (const s of SHIP_SLOTS) items.push([s, buildShipPlaceholder(s)]);
+  for (const s of ['proj_torpedo', 'proj_slug']) items.push([s, buildShipPlaceholder(s)]);
+  for (const k of ['barge', 'rocks', 'remnant', 'loomer', 'radio', 'convoy', 'wreck']) items.push([SCENE_SLOT[k], buildSetpiece(k)]);
   const res = {};
   for (const [name, g] of items) { clean(g); g.name = name; const buf = await ex.parseAsync(g, { binary: true }); res[name] = Array.from(new Uint8Array(buf)); }
   return res;

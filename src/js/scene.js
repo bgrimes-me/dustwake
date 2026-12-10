@@ -7,10 +7,8 @@ import { ROLES, ROLE_COLOR, SPECIES, HULLS } from './data.js';
 import { hxy, facingAngle, clamp, lerp } from './util.js';
 
 export const S = { renderer: null, scene: null, camera: null, rt: null, post: null, desks: {}, ctl: {}, lamps: {}, needles: {}, bars: {}, screens: {}, hits: [], crew: {}, dice: {}, space: null, ships: {}, fx: [], station: 'commander', scope: false, camPose: null, shake: 0, alert: 0, settings: null, report: {}, overrides: {}, artTemplates: {} };
-const MAT = {};
-function mat(color, opts = {}) { const k = color + JSON.stringify(opts); return MAT[k] || (MAT[k] = new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts })); }
-function box(w, h, d, color, x = 0, y = 0, z = 0, o = {}) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, o)); m.position.set(x, y, z); return m; }
-function cyl(rt, rb, h, color, seg = 8, o = {}) { return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, o)); }
+import { mat, box, cyl, mergeStatic } from './kit.js';
+import { dressDesk, buildBridgeRoom, buildChair, buildShip, buildProjectile, buildSetpieceDetail, buildDiceCup, buildMug } from './models.js';
 
 // Desk layout: world position and yaw. Horseshoe facing the window at -Z.
 export const DESK_POS = {
@@ -155,7 +153,8 @@ export function buildDesk(role) {
   g.add(empty('dice_spot', new THREE.Vector3(0.46, D.top, 0.25)));
   g.add(empty('dice_land', new THREE.Vector3(0.36, D.top, 0.29)));
   g.add(empty('seat_operator', new THREE.Vector3(0, 0, 0.62)));
-  const mug = cyl(0.03, 0.028, 0.08, '#8a3a2a', 8); mug.position.set(-0.46, D.top + 0.04, 0.25); g.add(mug);
+  const mug = buildMug(); mug.position.set(-0.46, D.top, 0.25); g.add(mug);
+  dressDesk(g, role, col);
   // cameras (look down their local -Z, like Blender cameras): behind the seat, looking over the panel at the window
   g.add(empty('cam_land', new THREE.Vector3(0, 1.52, 1.0), new THREE.Vector3(0, 0.92, -0.9)));
   g.add(empty('cam_port', new THREE.Vector3(0, 1.74, 0.94), new THREE.Vector3(0, 0.86, -0.42)));
@@ -164,29 +163,10 @@ export function buildDesk(role) {
 }
 
 // ---------------- bridge room ----------------
-export function buildBridge() {
-  const g = new THREE.Group(); g.name = 'bridge';
-  const wall = '#5a4c40', dark = '#3a3028', metal = '#7a6e62';
-  g.add(box(10, 0.1, 10, '#4a3e34', 0, -0.05, 0));
-  g.add(box(2.6, 0.25, 1.8, '#3a322b', 0, 0.125, 1.6)); // commander dais
-  g.add(box(10, 0.2, 10, dark, 0, 3.4, 0));
-  // window frame: front wall with a hole
-  g.add(box(10, 0.8, 0.3, wall, 0, 0.4, -4.2)); g.add(box(10, 0.7, 0.3, wall, 0, 3.05, -4.2));
-  g.add(box(1.1, 3.4, 0.3, wall, -4.45, 1.7, -4.2)); g.add(box(1.1, 3.4, 0.3, wall, 4.45, 1.7, -4.2));
-  for (let i = -2; i <= 2; i++) g.add(box(0.12, 2.0, 0.18, metal, i * 1.8, 1.8, -4.1));
-  g.add(box(7.8, 0.12, 0.25, metal, 0, 0.82, -4.05)); g.add(box(7.8, 0.12, 0.25, metal, 0, 2.72, -4.05));
-  // side and back walls
-  g.add(box(0.3, 3.4, 10, wall, -4.9, 1.7, 0)); g.add(box(0.3, 3.4, 10, wall, 4.9, 1.7, 0)); g.add(box(10, 3.4, 0.3, wall, 0, 1.7, 4.4));
-  // pipes and ribs
-  for (let z = -3; z <= 4; z += 1.4) { g.add(box(9.6, 0.14, 0.14, metal, 0, 3.2, z)); }
-  for (const x of [-4.6, 4.6]) for (let k = 0; k < 3; k++) { const p = cyl(0.05, 0.05, 9, k ? '#6a4a30' : '#4a5a60', 6); p.rotation.x = Math.PI / 2; p.position.set(x, 0.6 + k * 0.9, 0); g.add(p); }
-  // light fixtures (emissive strips)
-  for (const x of [-2.4, 2.4]) g.add(box(1.6, 0.04, 0.2, '#ffcf8a', x, 3.28, 0.5, { emissive: '#ffb050', emissiveIntensity: 1 }));
-  const lamp = box(0.3, 0.05, 0.3, '#ff3020', 0, 3.25, -1.5, { emissive: '#ff2010', emissiveIntensity: 0.2 }); lamp.name = 'lmp_alert'; g.add(lamp);
-  return g;
-}
+export function buildBridge() { return buildBridgeRoom(); }
 
 // ---------------- crew figures ----------------
+let CHAIR = null;
 function buildCrew(c) {
   const g = new THREE.Group(); const sp = SPECIES[c.species] || SPECIES.human;
   const T = S.artTemplates;
@@ -199,8 +179,7 @@ function buildCrew(c) {
   if (c.look.hat === 1) { const hat = cyl(0.2, 0.2, 0.02, '#5a3a20', 10); hat.position.y = 1.3; g.add(hat); const cr = cyl(0.1, 0.11, 0.1, '#5a3a20', 8); cr.position.y = 1.35; g.add(cr); }
   if (c.look.hat === 2) { const cap = cyl(0.12, 0.13, 0.08, '#2a3a5a', 8); cap.position.y = 1.3; g.add(cap); }
   if (T.chair_1) { g.add(T.chair_1.clone()); return g; }
-  // chair
-  g.add(box(0.44, 0.06, 0.44, '#2a2420', 0, 0.5, 0)); g.add(box(0.44, 0.5, 0.06, '#3a2a20', 0, 0.78, -0.24)); g.add(cyl(0.03, 0.03, 0.45, '#222', 6).translateY(0.25));
+  g.add(CHAIR ? CHAIR.clone() : (CHAIR = mergeStatic(buildChair())).clone());
   return g;
 }
 
@@ -209,7 +188,7 @@ function buildDice(desk) {
   const spot = desk.getObjectByName('dice_spot'), land = desk.getObjectByName('dice_land');
   const T = S.artTemplates, styles = ['prop_dicecup_1', 'prop_dicecup_2', 'prop_dicecup_3', 'prop_dicecup_4'].filter(k => T[k]);
   let cup; if (styles.length) { cup = T[styles[ROLES.indexOf(desk.name.slice(5)) % styles.length]].clone(); cup.position.copy(spot.position); }
-  else { cup = cyl(0.04, 0.032, 0.075, '#8a8070', 8); cup.position.copy(spot.position); cup.position.y += 0.037; }
+  else { cup = buildDiceCup(ROLES.indexOf(desk.name.slice(5)) % 4 + 1); cup.position.copy(spot.position); }
   desk.add(cup);
   const d20 = T.prop_d20 ? T.prop_d20.clone() : new THREE.Mesh(new THREE.IcosahedronGeometry(0.018, 0), mat('#e8e0c8')); d20.position.copy(spot.position); d20.position.y += 0.06; desk.add(d20);
   return { cup, d20, spot: spot.position.clone(), land: land.position.clone(), t: -1, nat: 0 };
@@ -235,23 +214,20 @@ function buildSpace() {
   return g;
 }
 // Placeholder ship meshes per hull slot (swapped for Bryn's ship_*.glb when present)
-export function buildShipPlaceholder(slot, color) {
-  const g = new THREE.Group(); g.name = slot; const hull = color || '#7a7068';
-  const add = (m) => { g.add(m); return m; };
-  if (slot === 'ship_raider') { add(box(1.2, 0.6, 4, hull)); add(box(4, 0.15, 1.2, '#8a3a2a', 0, 0, 0.6)); add(box(0.5, 0.5, 1, '#333', 0, 0.4, 0.6)); }
-  else if (slot === 'ship_lancer') { add(box(2, 1.2, 6, hull)); add(box(0.4, 0.4, 3, '#555', 0, 0.6, 3)); add(box(5, 0.3, 2, '#5a5a6a', 0, -0.2, 1)); }
-  else if (slot === 'ship_warden') { add(box(5, 3, 14, '#6a6a72')); add(box(8, 1, 4, '#5a5a62', 0, 0, 3)); add(box(2, 2, 3, '#444', 0, 2, 2)); }
-  else if (slot === 'ship_frigate') { add(box(2.5, 1.5, 9, '#9aa4b0')); add(box(6, 0.3, 2, '#8a949f', 0, 0, 2)); }
-  else if (slot === 'ship_yacht') { add(box(1.8, 1, 6, '#c8a050')); add(box(5, 0.2, 1.5, '#d8b060', 0, 0, 1.5)); add(cyl(0.6, 0.6, 1, '#a87830', 6).rotateX(Math.PI / 2).translateY(3)); }
-  else if (slot === 'ship_miner') { add(box(2, 1.4, 4, '#b8a060')); const c = cyl(1.2, 1.2, 0.4, '#e07a3a', 10); c.rotation.x = Math.PI / 2; c.position.z = 2.5; add(c); }
-  else if (slot === 'ship_tug') { add(box(3, 2, 5, '#8a7a5a')); for (let i = 0; i < 3; i++) add(box(1, 1, 1.6, '#4a8aaa', 0, 0, -3.5 - i * 1.8)); }
-  else add(box(2, 1, 4, hull));
-  g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.emissive = new THREE.Color(o.material.color).multiplyScalar(0.35); } });
-  const eng = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ffa040', transparent: true, depthWrite: false })); eng.name = 'eng_1'; eng.position.set(0, 0, -2.5); eng.scale.setScalar(2.2); g.add(eng);
-  const hp = new THREE.Object3D(); hp.name = 'hp_1'; hp.position.set(0, 0, 2.4); g.add(hp);
+// Placeholder ship meshes per hull slot (swapped for Bryn's ship_*.glb when present). Built once per slot, merged, cloned.
+const SHIP_TPL = {};
+export function buildShipPlaceholder(slot, merged) {
+  if (merged && SHIP_TPL[slot]) return SHIP_TPL[slot].clone();
+  const g = slot.startsWith('proj_') ? buildProjectile(slot) : buildShip(slot);
+  if (merged) {
+    g.traverse(o => { if (o.isMesh && !o.material.transparent && o.material.emissive && o.material.emissive.getHex() === 0) { o.material = mat(o.material.color.getStyle(), { emissive: o.material.color.clone().multiplyScalar(0.35) }); } });
+    g.traverse(o => { if (o.name.startsWith('eng_') && !o.isSprite) { const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ffa040', transparent: true, depthWrite: false })); e.scale.setScalar(slot === 'ship_warden' ? 3 : 1.8); o.add(e); } });
+    mergeStatic(g); SHIP_TPL[slot] = g; return g.clone();
+  }
   return g;
 }
-function buildSetpiece(kind) {
+export function buildSetpiece(kind) {
+  const det = buildSetpieceDetail(kind, GLOW); if (det) { det.name = SCENE_SLOT[kind] || 'setpiece_' + kind; mergeStatic(det); return det; }
   const g = new THREE.Group(); g.name = 'setpiece_' + kind;
   if (kind === 'port' || kind === 'station_post') { const r = new THREE.Mesh(new THREE.TorusGeometry(14, 2.5, 6, 12), mat('#6a6058')); r.rotation.x = 1.2; g.add(r); g.add(cyl(3, 3, 26, '#7a7068', 8)); for (let i = 0; i < 6; i++) { const l = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ffcf6a', transparent: true, depthWrite: false })); l.position.set(Math.cos(i) * 14, Math.sin(i) * 5, Math.sin(i) * 14); l.scale.setScalar(3); g.add(l); } }
   else if (kind === 'rig') { g.add(box(30, 8, 8, '#6a5a4a')); g.add(box(8, 30, 8, '#5a4a3a')); for (let i = 0; i < 4; i++) g.add(cyl(3, 3, 12, '#8a6a3a', 8).translateX(-12 + i * 8).translateY(-10)); }
@@ -283,9 +259,9 @@ export function initScene(canvas, settings) {
   const key = new THREE.PointLight('#ffb060', 9, 5, 1.2); key.name = 'key'; sc.add(key); S.key = key;
   const alert = new THREE.PointLight('#ff2010', 0, 9, 1.2); alert.position.set(0, 3, -1); sc.add(alert); S.alertLight = alert;
   const flash = new THREE.PointLight('#ffd0a0', 0, 30, 1); flash.position.set(0, 2, -8); sc.add(flash); S.flash = flash;
-  S.bridge = buildBridge(); sc.add(S.bridge);
+  S.bridge = mergeStatic(buildBridge()); sc.add(S.bridge);
   S.space = buildSpace(); S.space.position.set(0, 1.8, 0); sc.add(S.space);
-  for (const role of ROLES) placeDesk(role, buildDesk(role));
+  for (const role of ROLES) placeDesk(role, mergeStatic(buildDesk(role)));
   S.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 1200);
   // low-res render target + post pass (nearest upscale, optional ordered dither)
   S.rt = new THREE.WebGLRenderTarget(16, 16, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
@@ -409,7 +385,7 @@ function updateDice(dt) {
 }
 
 // ---------------- space view & ships ----------------
-export const SCENE_SLOT = { port: 'station_post', rig: 'rig_refinery', hab: 'settlement_hab', motes: 'setpiece_mote_choir', derelict: 'setpiece_derelict', beacon: 'setpiece_beacon', gate: 'setpiece_passage', pod: 'setpiece_lifepod', ruin: 'setpiece_furnace_ruin', canisters: 'setpiece_canister_drift', squall: 'setpiece_ion_squall', cloud: 'setpiece_frost_cloud' };
+export const SCENE_SLOT = { port: 'station_post', rig: 'rig_refinery', hab: 'settlement_hab', motes: 'setpiece_mote_choir', derelict: 'setpiece_derelict', beacon: 'setpiece_beacon', gate: 'setpiece_passage', pod: 'setpiece_lifepod', ruin: 'setpiece_furnace_ruin', canisters: 'setpiece_canister_drift', squall: 'setpiece_ion_squall', cloud: 'setpiece_frost_cloud', barge: 'setpiece_card_barge', rocks: 'setpiece_rock_lane', remnant: 'setpiece_remnant_vault', loomer: 'setpiece_leviathan', radio: 'setpiece_pirate_radio', convoy: 'setpiece_convoy', wreck: 'setpiece_wreck_field' };
 let curScene = '', curSector = -1;
 export function setSpace(view) { // view: {scene, sectorHue, planet}
   const sp = S.space;
@@ -433,7 +409,7 @@ export function setShips(list, me) {
   for (const s of list) {
     keep.add(s.id);
     let m = S.ships[s.id];
-    if (!m) { const tpl = S.artTemplates[s.slot]; m = tpl ? tpl.clone() : buildShipPlaceholder(s.slot); m.scale.setScalar((s.size || 1) * 2.2); g.add(m); S.ships[s.id] = m; }
+    if (!m) { const tpl = S.artTemplates[s.slot]; m = tpl ? tpl.clone() : buildShipPlaceholder(s.slot, true); m.scale.setScalar((s.size || 1) * 2.2); g.add(m); S.ships[s.id] = m; }
     const p = hxy(s.q, s.r); const dx = p.x - mp.x, dy = p.y - mp.y;
     const f = dx * fx + dy * fy, rt = -dx * fy + dy * fx; const SC = 24;
     m.position.set(rt * SC, s.proj ? -1.5 : -2 + Math.sin(performance.now() / 900 + s.q) * 0.4, -f * SC);
@@ -474,7 +450,7 @@ function targetPose() {
   const desk = S.desks[S.station]; desk.updateMatrixWorld();
   if (S.camOverride) { // debug/inspection camera: desk-local pos and look target
     const o = S.camOverride, d = S.desks[o.role || S.station]; d.updateMatrixWorld();
-    const pos = d.localToWorld(new THREE.Vector3(...o.pos)), look = d.localToWorld(new THREE.Vector3(...o.look));
+    const pos = o.world ? new THREE.Vector3(...o.pos) : d.localToWorld(new THREE.Vector3(...o.pos)), look = o.world ? new THREE.Vector3(...o.look) : d.localToWorld(new THREE.Vector3(...o.look));
     const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(0, 1, 0));
     return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), fov: o.fov || 40 };
   }
@@ -555,7 +531,7 @@ export async function loadArt(name, buf) {
     }
     placeDesk(role, root); rep.note = 'Placed at the ' + role + ' desk.';
   } else if (slot === 'bridge') {
-    S.scene.remove(S.bridge); S.bridge = root; if (!root.getObjectByName('lmp_alert')) root.add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), mat('#000', { emissive: '#000' }))).name = 'lmp_alert'; S.scene.add(root); rep.note = 'Bridge room replaced.';
+    S.scene.remove(S.bridge); S.bridge = root; if (!root.getObjectByName('lmp_alert')) { const al = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshLambertMaterial({ color: '#000', emissive: '#000' })); al.name = 'lmp_alert'; root.add(al); } S.scene.add(root); rep.note = 'Bridge room replaced.';
   } else {
     S.artTemplates[slot] = root;
     if (slot.startsWith('ship_')) { for (const n of SHIP_NODES) (root.getObjectByName(n) ? rep.found : rep.missing).push(n); for (const id in S.ships) { S.ships[id].parent.remove(S.ships[id]); delete S.ships[id]; } rep.note = 'Used for every ' + slot.slice(5) + ' from now on.'; }
@@ -567,7 +543,7 @@ export async function loadArt(name, buf) {
   rep.budget = budget; rep.over = rep.tris > budget;
   S.report[slot] = rep; return rep;
 }
-export function resetDesk(role) { placeDesk(role, buildDesk(role)); }
+export function resetDesk(role) { placeDesk(role, mergeStatic(buildDesk(role))); }
 
 export function ctlScreenPos(role, name) {
   const c = S.ctl[role][name]; const p = c.obj.getWorldPosition(new THREE.Vector3()).project(S.camera);
