@@ -2,6 +2,34 @@
 
 What each pass delivers, and what is planned next. Update this file at the end of every pass. The running history is in [PROGRESS.md](PROGRESS.md).
 
+## Pass 2 (2026-12-10): content depth, heat combat, clarity, detailed placeholders
+
+**Content**
+- **About 110 encounters** (pass 1 had 18): 55 new events (card barges, high-noon standoffs, weddings, ice herds, preachers, deserters, assay fraud, frozen riders, beacon wars, rig fires, quarantines, cage storms, crew moments and more), reactions that only fire after earlier deeds, 12 stake beats, 7 chain finales and 4 contract arrival scenes. Encounters can require flags, deeds, attitude, cargo, scrip, injuries or stress, and some fire once per run. Docking at a new port, rig or settlement can start a dock scene first.
+- **Four new stakes** (the convoy, the survey, the pilgrims, the strike) with 11 new endings, for eight in all.
+- **Named mission givers**: three per faction in tiers (attitude 25 and 50 open the next, or a vouch after two good jobs), six manners, greetings that follow your record, done and failed counts, burned givers stop hiring. Each faction has a three-step **contract chain** with a hail for the next step, a finale scene and a reward. Jobs can be vetted by Science (Scan) or Comms (Read) to reveal complications. New contract types: escort, salvage, rescue, smuggle. A raiders' fence appears at ports once you're tolerated.
+- **Comms glyph puzzles**: three alien peoples (motes, the Remnant, the loomers), each with a fresh 12-word glyph language and word order per run; overheard phrases on the pad; compose a reply with the knob, RESPOND and HAIL; meaning decides the outcome; learned words carry through the run.
+- **Science deduction bench**: suspects against four sensor modes; scan columns, read clues, select with the sweep knob, commit with no dice.
+- Two alien factions added (the Remnant, the loomers).
+
+**Combat (Ben's redesign): heat replaces shields**
+- Energy weapons pile heat on the target and warm the shooter; kinetic rounds do hull damage (blunted by armour) and, beyond their speed, **fly** to an aim hex and can be dodged; homing torpedoes re-aim for a few turns, can be shot down by flak or decoyed by a probe.
+- Radiators bus on the Engineer's sliders vents heat; radiator vanes on Tactical's knob halve energy heat on one face; heat cap, running hot (-2 to fire and scans), overheat burns hull and cargo; coolant canisters for big purges (sold at ports, salvaged).
+- Enemies have heat too: they hold fire when hot, hang back to vent, cook, break off and surrender.
+- Scopes show rounds in flight, their dotted tracks and the pulsing red aim hex; the 3D view shows torpedoes and slugs flying. New weapons: scorch projector, sunlamp array. Enemy loadouts reworked.
+
+**Clarity (Ben: "I'm not sure how to progress")**
+- Every control explains itself on hover (mouse) or long press (touch): current value plus what it does in this situation.
+- A turn-flow strip under the crew bar: situation and turn number, PLAN, READY, EXECUTE, RESOLVE with the current phase lit, who the turn waits on, and the next step for your station.
+- An EXECUTE button on the Commander's card (same as the lever). The AI Helm plots a jump when nobody flies, so a lone player at any station can always move on. Open jobs show under the map card with jumps to go and jumps left.
+- Dials follow a sideways drag; sliders and levers an upward drag. The Execute lever was shortened so it no longer pokes through its closed cover.
+
+**Placeholder models (Bryn's primitives)**
+- Desks dressed per station (spec section 4): cabinets with doors, louvres, nameplates, CRT hoods, lamps, cable runs, plus the Commander's brass and voice pipe, Helm's chart wings and gyro-compass, Engineer's pipes, valves, dials and tank, Tactical's armour and hazard edge, Comms' patch bay and headset, Science's instrument rack and sample jar.
+- Bridge room: deck plates and grating, the Commander's dais with steps and side rails, ceiling beams, conduit and caged lights, a heavy window frame with struts and bolts, ribbed walls with valve pipes, a hatch with lockers, a coffee station and cargo in the back corner.
+- A proper chair, four dice cups, a mug, a frost-cage canister; eight ships with radiator panels, guns, engines and every `hp_`/`eng_`/`cmp_` empty (the tug tows six canisters); torpedo and slug models; seven new set pieces (card barge, rock lane, Remnant vault, loomer, pirate radio, convoy, wreck field).
+- Static parts are merged into one mesh per material at load. Desks 2,100 to 3,800 triangles, bridge about 4,400. 31 starter `.glb` files in `art/placeholders/`. Spec v2.4.
+
 ## Pass 1 (2026-12-09): first playable. What it accomplishes
 
 **Build**: one self-contained file, `dist/dustwake.html` (about 790 KB with Three.js inlined). Source modules in `src/`, built with `npm run build` (esbuild).
@@ -46,16 +74,15 @@ What each pass delivers, and what is planned next. Update this file at the end o
 
 ## Known gaps and rough edges after pass 1
 
-- **Content depth**: 18 encounters and 4 stakes is a solid start, not 20+ hours. Repeats show up within two sectors. This is the biggest lever for the next passes.
-- **Glyph grammar and deduction puzzles** (design doc 6.3) are not built yet; only signal lock and resonance are.
-- **Mission givers** are factions, not named characters with their own memory and contract chains; no vouching or giver tiers yet.
-- **Contracts**: no Science/Comms vetting of hidden complications before signing; no conflicting-contract dilemmas.
+- **Content depth** (after pass 2): about 110 encounters and 8 stakes. Still room for more echo chains, faction-specific events and conflicting-contract dilemmas.
+- **Combat balance** (after pass 2): the all-AI sim loses about a fifth of fights; AI gunners rarely land long-range kinetic rounds. Human crews should do better; tune after playtests.
+- **Tutorial**: the turn-flow strip and tooltips explain the controls, but there is no guided first fight yet.
 - **Crew**: no talent trees, cross-training or per-player crew claiming (players operate seats; crew stay at their seats).
 - **Tactical icons** on screens are triangles, not silhouettes from ship models.
 - **Ship progression**: modules and weapons only; no hull upgrades.
 - **Multiplayer**: tested host plus one guest in two browser contexts on one machine. Not yet tested across real phones on mobile data. No TURN server, so some carrier networks will fail to connect. No QR code yet. No reconnect-by-profile after a drop.
 - **Artifact preview**: the claude.ai artifact sandbox blocks WebRTC and downloads, so multiplayer and "Download .btgsave" only work when the file is hosted normally (for example on btgprojects.dev or opened locally). Copy-code saves work everywhere.
-- **Performance**: not yet measured on a mid-range phone. About 250 meshes, no merging; screens redraw at 4 Hz for other desks.
+- **Performance**: not yet measured on a mid-range phone. Static geometry is merged per material since pass 2; screens redraw at 4 Hz for other desks.
 - **Controls on small phones**: knobs are small in portrait. A "lean in" close-up for the control panel (like the scope view) would help.
 - **Animation**: crew figures and set pieces are static or simply spun; no glTF clips played yet.
 - **Audio**: no positional audio; music has one tune.
@@ -69,12 +96,10 @@ What each pass delivers, and what is planned next. Update this file at the end o
 - Better AI crew: personalities from traits, the Commander's AI posture setting (cautious, balanced, aggressive).
 
 **Add**
-- 40+ more encounters, more stakes and endings, echo chains, faction-specific events, and named givers with tiers, vouching and contract chains.
-- Glyph-grammar languages (Comms) and deduction grids (Science); persistent learned languages per run.
-- Science/Comms vetting of contract complications before signing.
+- More encounters, echo chains and conflicting-contract dilemmas; more glyph peoples and bench puzzles.
 - Talent trees, cross-training, crew claiming per player profile, crew portraits rendered from `cam_portrait`.
 - Ship hulls you can buy or steal, with module transfer; the harvesting coil as a visible module.
-- Multiplayer: QR codes, the signaling relay on btgprojects.dev (decision pending: Cloudflare Worker or small Node server), a TURN fallback, reconnect by profile, text pings on scopes, an optional planning timer.
+- **Multiplayer pass (next)**: a Cloudflare Worker relay like Ben's other games, smooth and not janky (state deltas, interpolation, predicted local controls), QR codes, a TURN fallback, reconnect by profile, text pings on scopes, an optional planning timer.
 - Art Lab: zip drop, orbit view, per-control test buttons, animation clip browser.
 
 **Replace**

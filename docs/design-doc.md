@@ -1,11 +1,11 @@
 # Design Doc: Dustwake (working title)
 
-Living document. Update it as decisions change. Last updated 2026-12-09 (art switched to real-time 3D; Dustwake setting, frost-cage economy and contracts added).
+Living document. Update it as decisions change. Last updated 2026-12-10 (pass 2: heat replaces shields, kinetic rounds fly and can be dodged, named mission givers with chains, Comms glyph and Science bench puzzles, turn-flow and tooltip clarity).
 Team: Ben Grimes (design, build with Claude), Bryn Evans (all art and assets).
 Required credit line (main menu, pause menu, and save export screen):
 `2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic`
 
-**Build status (2026-12-09)**: pass 1 is playable (`dist/dustwake.html`). What's built, what's not yet, and the design choices made in code are in [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md). Where this doc and the code differ, PROGRESS.md lists the choice taken and it awaits Ben's review.
+**Build status (2026-12-10)**: pass 2 is playable (`dist/dustwake.html`). What's built, what's not yet, and the design choices made in code are in [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md). Where this doc and the code differ, PROGRESS.md lists the choice taken and it awaits Ben's review.
 
 ---
 
@@ -50,7 +50,7 @@ Story through play: none of this is explained in a lore dump. Players learn it f
 - **Industrial bottleneck**: getting raw vapor is easy. Stabilizing and refining it takes giant, expensive rigs. That's why the map is full of mega-rigs, convoy routes and turf wars.
 - **Blast furnaces**: mining it is dangerous. One misstep, like an overheated coil, can set off a chain reaction that turns the whole area into a blast furnace. It's a world hazard and a fact of life in the nebula, not a weapon the crew controls.
 
-**The nebula as terrain**: dense pockets cut sensor range (good for ambushes and hiding), ion squalls disrupt Comms and shields, and rich frost-cage clouds are dangerous to fight in because any hit can set them off.
+**The nebula as terrain**: dense pockets cut sensor range (good for ambushes and hiding), ion squalls disrupt Comms and radiators, and rich frost-cage clouds are dangerous to fight in because any hit can set them off.
 
 **Who is here** (mission givers; see 6.6): mining and shipping **Companies**, rich **Barons** who own the rigs, young human **Settlements** setting up new governments, **Old-world militaries** guarding their nations' interests, and **Individuals** with their own business (revenge, passage, secrets). Beyond them are the nebula's own strange entities and civilizations, like the Mote Choir (6.4), which don't care about the rush, or care far too much.
 
@@ -91,19 +91,19 @@ Purpose: positioning, evasion, travel.
 ### 4.3 Engineer
 Purpose: power, repair, pushing the ship past limits.
 - **Reactor output dial**: total power this turn. Above the green zone adds Heat.
-- **Power bus sliders**: Engines, Weapons, Shields, Sensors, Life Support. The sum can't exceed output. These caps limit what every other station can do, so the Engineer sees everyone's pending plans and their power cost live.
-- **Heat gauge + coolant purge button**: purge dumps heat but costs a turn of reduced output.
+- **Power bus sliders**: Engines, Weapons, Radiators, Sensors, Life Support. The sum can't exceed output. These caps limit what every other station can do, so the Engineer sees everyone's pending plans and their power cost live.
+- **Heat gauge + coolant purge button**: heat is the ship's only defence (4.8). Purge with a coolant canister dumps 8 heat; a dry purge dumps 5 and halves the reactor next turn.
 - **Overload switches** per system: double effect for one turn, chance of component damage.
 - **Damage control board**: drag repair-crew tokens onto damaged components (ship schematic).
 - Outside combat: jury-rig salvaged parts, fix hull, fabricate (with traits).
 
 ### 4.4 Tactical
-Purpose: weapons and shields.
+Purpose: weapons and the radiator vanes.
 - Primary scope: **targeting grid** (same hex map, but with line-of-sight cones, weapon arcs, and Helm's planned path drawn as a ghost track with tick markers).
 - **Weapon bank arm switches** (one per mounted weapon).
 - **Fire timing slider** per weapon: choose which tick (1 to 4) to fire. Because Helm's path is visible, you can fire at the moment your ship clears an asteroid or swings into arc.
-- **Component targeting**: tap an enemy to open its schematic (if Science scanned it, weak points are highlighted). Aim at engines, weapons, shields, bridge, reactor, cargo.
-- **Shield facing knob**: four quadrants (fore, aft, port, starboard). Distribute shield power between them.
+- **Component targeting**: tap an enemy to open its schematic (if Science scanned it, weak points are highlighted). Aim at engines, weapons, radiators, bridge, reactor, cargo.
+- **Radiator vane knob**: four faces (fore, starboard, aft, port). Energy hits on the face the vanes point at add half heat.
 - Outside combat: boarding defense, warning shots, threat posture (affects some negotiations).
 
 ### 4.5 Comms
@@ -124,6 +124,15 @@ Purpose: understanding the universe and its weak points.
 - **Probe launcher**: limited probes for scouting the next system or inside anomalies.
 - Outside combat: anomalies, biology, artifacts, medical care of injured crew.
 
+### 4.8 Heat, not shields (Ben, 2026-12-10)
+Shields don't fit the setting. **Heat** is the defensive resource every station touches.
+- **Two kinds of weapon.** *Energy* (coil lance, scorch projector, sunlamp array) lands at once and does little hull damage, but piles **heat** on the target, and warms the firing ship too. *Kinetic* (repeater, flak, broadside, cage cannon, thumper torpedo) does hull damage, blunted by riveted plating (armour 2 on the hauler), and has a **speed**: inside its speed in hexes it hits at once; beyond, the round **flies**. A flying round is aimed at a hex (where the gunner expects the target to be, leading along its heading, or exactly if Science scanned its plan) and only hits what sits on that hex when it arrives, so ships dodge by turning or burning off the line. Torpedoes are homing: they re-aim at the end of each turn for a few turns and can be shot down by flak within 2 hexes or pulled off by a decoy probe.
+- **Radiators** vent heat at the end of each turn: base vent, plus 1.5 per point on the Radiators bus, plus 3 if that bus is overloaded, minus 2 per point of radiator damage. Engineer trades engines and guns against cooling.
+- **Heat capacity** is the ship's limit (14 on the hauler, +4 with a thermal liner). At 70% or more the ship **runs hot**: -2 to fire and scans, and the frost-cage in the hold warms. Past the cap, the excess burns the hull point for point, can burn out a system, stresses the crew and shocks the cargo.
+- **Coolant canisters** are a consumable (bought at ports, sometimes salvaged): one canister makes a purge worth 8 heat.
+- Enemies run on the same rules: they have heat caps and vents, hold energy guns when hot, hang back to vent, break off or surrender when cooked. Cooking an enemy is a real alternative to breaking its hull.
+- On every scope: flying rounds show as a diamond with a dotted track to a pulsing red **aim hex**. Helm's AI and players read it the same way: get off the marked hex.
+
 ### 4.7 Role synergy examples
 - Science reveals the reactor is exposed from aft. Helm plots a swing behind the enemy. Tactical times a shot to tick 3. Engineer overloads weapons for that turn.
 - Comms decodes that the microbe swarm communicates through heat pulses. Engineer modulates reactor heat as a "voice". Commander picks what to say.
@@ -133,16 +142,18 @@ Purpose: understanding the universe and its weak points.
 ### 5.1 Flow
 1. **Planning phase** (no timer by default; optional timer setting for groups who want pressure). All stations plan at once. Every plan is broadcast live to every station.
 2. Stations flip their **Ready toggle**. It can be flipped back any time.
-3. The **Commander pulls Execute**. If anyone is not ready, the lever needs a second pull within 2 seconds (prevents accidents).
+3. The **Commander pulls Execute** (the lever under the safety cover, or the EXECUTE button on the panel). If anyone is not ready, the lever needs a second pull within 2 seconds (prevents accidents).
 4. **Resolution**: the turn plays out in **4 ticks**. All ships (player and enemy) act simultaneously per tick: movement step, then weapons scheduled for that tick, then effects. Animated on the viewscreen and on every scope.
 5. **Aftermath**: damage reports, stress, morale. Back to planning.
+
+**Making the flow visible** (Ben, 2026-12-10: solo players couldn't tell how to progress). A strip under the crew bar always shows the situation and turn number, the four phases PLAN, READY, EXECUTE, RESOLVE with the current one lit, who the turn is waiting on, and one line telling *this* station what to do next. Every control explains itself on mouse hover or a long press on touch (its current value and what it does, worded for the situation). Dials follow a sideways drag; sliders and levers an upward drag. If nobody is at Helm, the AI Helm plots the next jump toward open jobs (players can re-plot from the Star chart), so a lone player at any station can always move on. Open jobs show under the map card with jumps to go and jumps left.
 
 Enemy ships plan with the same rules (AI picks plans at the start of planning; their *intent* is hidden unless Science scans or Comms intercepts).
 
 ### 5.2 Live pending actions
 - Every station's in-progress plan is a small, serializable "intent" object, sent on change (throttled to 10 per second).
 - Each station renders others' intents in its own language: Tactical sees Helm's ghost path with tick marks; Engineer sees power costs from everyone's plans on the bus sliders (over-budget glows red); Helm sees Tactical's firing arcs; Commander sees everything compressed on the ready board.
-- If plans conflict (over power budget), the conflicting widgets blink on both stations, and Execute shows a warning. On execute, over-budget plans are cut in a fixed priority order (Life Support, Shields, Engines, Weapons, Sensors) so nothing is ambiguous.
+- If plans conflict (over power budget), the conflicting widgets blink on both stations, and Execute shows a warning. On execute, over-budget plans are cut in a fixed priority order (Life Support, Radiators, Engines, Weapons, Sensors) so nothing is ambiguous.
 
 ### 5.3 Checks and the dice cups
 Uncertain actions roll d20 + station skill + trait mods vs a difficulty. Commander's Resolve can buy a reroll. Natural 20 / natural 1 have flavorful side effects.
@@ -187,8 +198,8 @@ Actions have requirements (power, skill, items, flags, known language), checks, 
 ### 6.3 Puzzle generators
 Parametric, so each instance differs. Each is played through a station's real controls.
 - **Signal lock** (Comms): tune frequency and band to match a drifting waveform.
-- **Glyph grammar** (Comms): an alien language as a small rule system (order, repetition, symbols for self/other/danger/trade). Learn by observing exchanges, then compose a reply. Learned languages persist for the run, so later contacts with the same people are easier.
-- **Deduction grid** (Science): logic grid from scan results (which strain reacts to what).
+- **Glyph grammar** (Comms): an alien language as a small rule system (order, repetition, symbols for self/other/danger/trade). Learn by observing exchanges, then compose a reply. Learned languages persist for the run, so later contacts with the same people are easier. *Built (pass 2)*: 12 words (we, you, they; give, take, go, stay; peace, harm, food, home, cage). Each alien people (motes, the Remnant, the loomers) gets a fresh glyph set and word order per run. Overheard phrases appear on the Comms pad; Comms composes up to three glyphs with the frequency knob, RESPOND and HAIL, and what the reply *means* decides the outcome. Words understood are learned for the run.
+- **Deduction grid** (Science): logic grid from scan results (which strain reacts to what). *Built (pass 2)*: a 4x4 bench of suspects against EM, gravimetric, bio and chem. Clues describe the answer's readings; each scan in a mode reveals that column. The sweep knob selects a suspect; the Science option commits with no dice, right or wrong.
 - **Resonance** (Science + Engineer): match a target frequency profile using sensor sweep and reactor output.
 - **Power routing** (Engineer): route around damaged nodes under constraints.
 - **Maneuver** (Helm + Tactical): move through hazard fields while timing actions.
@@ -198,7 +209,7 @@ A shimmering cloud of rock-dwelling microbes drifts toward the ship. Each turn u
 Possible solutions:
 - **Talk**: Comms finds it "speaks" in heat pulses. Engineer pulses reactor heat in the pattern. Commander chooses the message: "we are not food" (it leaves, and its cousins in this region become friendly), or "follow us" (it becomes a hazard you can lure into enemies later).
 - **Study**: Science runs Bio scans, solves a deduction grid, finds a resonance that kills it. Huge salvage (rare biomass), but nearby colonies that revered it turn hostile.
-- **Run**: Helm spools jump while Engineer keeps shields up. You escape with damage, it follows rumors of you.
+- **Run**: Helm spools jump while Engineer keeps the heat down. You escape with damage, it follows rumors of you.
 - **Burn it**: Tactical fires on the swarm core (hard to find without scans). Messy, costs hull, and you lose a crew member if unlucky.
 Each path records a different Deed.
 
@@ -230,6 +241,8 @@ Each giver tier offers richer, riskier work, and chains of connected contracts t
 
 **Limits**: active contracts are limited by hold space, passenger berths, and the Commander's contract slots (more slots with Commander levels).
 
+**Built (pass 2)**: each faction has three named givers (tier 1 open from the start, tier 2 at attitude 25, tier 3 at 50, or sooner when a giver vouches for you after two good jobs). Givers have a manner (gruff, warm, oily, nervous, pious, precise) and greet you by your record with them (new, good, burned, loyal); they count jobs done and failed, and burned givers stop offering work. Tier 2 and 3 givers run a three-step **contract chain** per faction (company books, a baron's dowry, a settlement's filters, a military picket, the assay guild, a cult hymn, a raider score) that ends in its own encounter and a reward; the next step arrives as a hail. Science (Scan) or Comms (Read) can vet a job before signing to reveal its complication. New contract types: escort, salvage, rescue and smuggle, each with its own arrival scene.
+
 ## 7. Run structure
 
 ### 7.1 Premise (fixed) and stake (varies)
@@ -239,6 +252,7 @@ You crew a battered hauler *(ship name generated)* that just made it to the edge
 - There's a bounty on one crewmember's head from an old-world military.
 - The previous owner left a sealed crate in the hold, and people keep hailing you about it.
 - A settlement council paid you in advance for a job you haven't started yet.
+- *Built so far*: the note on the ship, the sealed crate, a price on a head, the disputed claim, and (pass 2) the convoy, the survey, the pilgrims and the strike, each a three-beat arc with several endings.
 
 ### 7.2 Map
 - The nebula is a chain of **sectors** (deeper = denser, richer, more dangerous). Each sector is a node graph of about 12 to 20 systems.
@@ -373,7 +387,7 @@ Main menu (Host, Join, Solo, Continue, Roster, Settings, Art Lab, Fullscreen, cr
 
 - Game name: **Dustwake** chosen as the working title (2026-12-09). Nebula name still TBD.
 - Bryn: final Crunch level (render resolution) and whether to use the dither pass. Tune live in the Art Lab.
-- Hosting for the signaling relay on btgprojects.dev (Cloudflare or a small VPS?) and which TURN provider.
+- Relay: a Cloudflare Worker like Ben's other games (decided 12-10; built in the multiplayer pass). TURN provider still open.
 - Optional planning timer default (off?).
 - Text chat only, or also quick "pings" on scopes? (Planned: tap-and-hold ping on any scope.)
 - Audio: does Bryn also do sound, or do we source/generate it?

@@ -331,7 +331,7 @@ function joinOverlay(pref) {
   ${SES.settings.relay ? `<h4>Or join by room code (relay)</h4><div class="row"><input id="roomin" maxlength="6" placeholder="ABC123"><button data-x="relayjoin">Join room</button></div>` : ''}
   <div class="row"><button data-x="close">Close</button></div>`);
 }
-const SLOTS = ['bridge', 'desk_commander', 'desk_helm', 'desk_engineer', 'desk_tactical', 'desk_comms', 'desk_science', 'ship_raider', 'ship_lancer', 'ship_warden', 'ship_frigate', 'ship_yacht', 'ship_miner', 'ship_tug', ...Object.values(SC.SCENE_SLOT), 'crew_human', 'crew_vesk', 'crew_orrin', 'crew_saelith', 'chair_1', 'prop_dicecup_1', 'prop_dicecup_2', 'prop_dicecup_3', 'prop_dicecup_4', 'prop_d20'];
+const SLOTS = ['bridge', 'desk_commander', 'desk_helm', 'desk_engineer', 'desk_tactical', 'desk_comms', 'desk_science', 'ship_raider', 'ship_lancer', 'ship_warden', 'ship_frigate', 'ship_yacht', 'ship_miner', 'ship_tug', 'ship_hauler', 'proj_torpedo', 'proj_slug', ...Object.values(SC.SCENE_SLOT), 'crew_human', 'crew_vesk', 'crew_orrin', 'crew_saelith', 'chair_1', 'prop_dicecup_1', 'prop_dicecup_2', 'prop_dicecup_3', 'prop_dicecup_4', 'prop_d20'];
 function artLab() {
   const reps = SC.S.report;
   const rows = SLOTS.map(sl => { const r = reps[sl]; return `<div class="li"><span><b>${sl}.glb</b> ${r ? `<small class="${r.over ? 'bad' : 'ok'}">${r.tris} tris / ${r.budget} · ${r.kb} KB${r.missing.length ? ` · missing: ${r.missing.join(', ')}` : r.found.length ? ' · all required nodes found' : ''}</small>` : '<small>placeholder</small>'}</span>${r ? `<button class="mini" data-artdel="${sl}">Remove</button>` : ''}</div>`; }).join('');
