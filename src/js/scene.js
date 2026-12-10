@@ -29,96 +29,142 @@ export const REQUIRED_NODES = {
 };
 for (const r in REQUIRED_NODES) REQUIRED_NODES[r] = REQUIRED_NODES[r].concat(COMMON);
 export const SHIP_NODES = ['hp_1', 'eng_1', 'cmp_reactor', 'cmp_engines', 'cmp_weapons', 'cmp_shields', 'cmp_bridge'];
-const DEFAULTS = { knob: { axis: 'y', range: 270, steps: 0 }, rotary: { axis: 'y', range: 150, steps: 6 }, lever: { axis: 'x', range: 60, steps: 0 }, toggle: { axis: 'x', range: 40, steps: 2 }, cover: { axis: 'x', range: 100, steps: 2 }, button: { axis: 'y', range: 0.012, steps: 0 }, slider: { axis: 'z', range: 0.16, steps: 0 } };
+// Control motion contract (docs/bryn-asset-spec.md 3.1). `axis` is named in BLENDER local axes (z = up out of the panel,
+// y = away from the operator, x = to the operator's right), because that is where Bryn sets it. The rest pose is the minimum.
+// Knobs/rotaries turn clockwise seen from above; levers/toggles tip away from the operator; covers lift; buttons press in;
+// sliders push away from the operator.
+const DEFAULTS = { knob: { axis: 'z', range: 270, steps: 0 }, rotary: { axis: 'z', range: 150, steps: 6 }, lever: { axis: 'x', range: 60, steps: 0 }, toggle: { axis: 'x', range: 40, steps: 2 }, cover: { axis: 'x', range: 100, steps: 2 }, button: { axis: 'z', range: 0.012, steps: 0 }, slider: { axis: 'y', range: 0.16, steps: 0 } };
+// Blender local axis -> glTF/three local vector (the exporter maps Blender (x, y, z) to (x, z, -y))
+const AXIS = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 0, -1), z: new THREE.Vector3(0, 1, 0) };
+const ROT_SIGN = -1; // rotations go clockwise looking down the axis (negative, right-hand rule)
+const MOVE_SIGN = { button: -1, slider: 1 };
 
-// ---------------- placeholder controls ----------------
+// ---------------- placeholder desks ----------------
+// Desk frame (glTF/three): origin on the floor at the desk's center, +Y up, operator on the +Z side (Blender -Y, the side
+// Blender's Front view shows), window toward -Z, +X to the operator's right. Controls sit on a panel sloped up toward the screens.
+export const DESK = { top: 0.76, panelW: 0.84, panelD: 0.38, panelTilt: 0.3, panelFront: 0.2, lip: 0.015, screenTilt: 0.14 };
+const rad = THREE.MathUtils.degToRad;
+const PANEL = '#5a4c40', BEZEL = '#1c1916', GUARD = '#8a8070';
+
 function ctl(name, type, x, z, o = {}) {
   const g = new THREE.Group(); g.name = name; const d = DEFAULTS[type];
-  g.userData = { type, axis: o.axis || d.axis, range: o.range != null ? o.range : d.range, steps: o.steps != null ? o.steps : d.steps };
+  const range = o.range != null ? o.range : d.range, steps = o.steps != null ? o.steps : d.steps;
+  g.userData = { type, axis: o.axis || d.axis, range, steps };
   const c = o.color || '#c8b48a', big = o.big ? 1.5 : 1;
   if (type === 'knob' || type === 'rotary') {
-    const k = cyl(0.032 * big, 0.038 * big, 0.04, type === 'rotary' ? '#2a2622' : '#3a3530', 10); k.position.y = 0.02; g.add(k);
-    const p = box(0.008, 0.012, 0.03 * big, c, 0, 0.042, 0.018 * big); g.add(p);
-  } else if (type === 'lever') {
-    const arm = box(0.022, 0.022, 0.2 * big, '#5a5048', 0, 0.02, 0.1 * big); arm.rotation.x = 0.0; const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03 * big, 6, 4), mat(c)); knob.position.set(0, 0.02, 0.2 * big); g.add(arm, knob);
-    g.rotation.x = -0.6; g.userData.restX = -0.6;
-  } else if (type === 'toggle') {
-    const bat = box(0.02 * big, 0.06 * big, 0.02 * big, c, 0, 0.03 * big, 0); g.add(bat); g.rotation.x = -0.35; g.userData.restX = -0.35;
-  } else if (type === 'cover') {
-    const lid = box(o.w || 0.09, 0.01, o.d || 0.12, '#a83a2a', 0, 0.06, (o.d || 0.12) / 2, { transparent: true, opacity: 0.85 }); g.add(lid);
+    // knob: round grip with a notch; rotary: skirted base with a chicken-head pointer. Pointer along -Z (12 o'clock), and the
+    // rest pose turns it anticlockwise by `rest0` (default half the range) so the middle of the range points straight ahead.
+    if (type === 'knob') { const k = cyl(0.03 * big, 0.034 * big, 0.04, '#3a3530', 10); k.position.y = 0.02; g.add(k); g.add(box(0.008, 0.008, 0.028 * big, c, 0, 0.042, -0.014 * big)); }
+    else { const k = cyl(0.03 * big, 0.034 * big, 0.016, '#2a2622', 10); k.position.y = 0.008; g.add(k); g.add(box(0.016, 0.03, 0.07 * big, '#2a2622', 0, 0.03, -0.012 * big)); g.add(box(0.017, 0.006, 0.02, c, 0, 0.046, -0.04 * big)); }
+    g.rotation.y = rad(o.rest0 != null ? o.rest0 : range < 360 ? range / 2 : 0);
+  } else if (type === 'lever') { // hinge at the panel, arm up, leaning toward the operator at rest; tips away by `range`
+    const L = (o.len || 0.2) * big; g.add(box(0.022, L, 0.022, '#5a5048', 0, L / 2, 0)); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03 * big, 6, 4), mat(c)); knob.position.y = L; g.add(knob);
+    g.rotation.x = rad(range * 0.35); // the panel's own slope adds to this lean
+  } else if (type === 'toggle') { // bat up from the hinge, leaning toward the operator (off); flips away (on)
+    g.add(box(0.016 * big, 0.055 * big, 0.016 * big, '#b8b0a0', 0, 0.0275 * big, 0)); g.add(box(0.024 * big, 0.022 * big, 0.024 * big, c, 0, 0.058 * big, 0));
+    g.rotation.x = rad(range / 2);
+  } else if (type === 'cover') { // hood hinged at its far edge, reaching toward the operator over what it guards; lifts away
+    const w = o.w || 0.1, dd = o.d || 0.1, h = o.h || 0.05, m = { transparent: true, opacity: 0.6 }, col = '#c83a2a';
+    g.add(box(w, 0.008, dd, col, 0, h, dd / 2, m), box(0.008, h, dd, col, -w / 2, h / 2, dd / 2, m), box(0.008, h, dd, col, w / 2, h / 2, dd / 2, m), box(w, h, 0.008, col, 0, h / 2, dd, m));
+    g.add(cyl(0.006, 0.006, w + 0.02, '#4a4038', 6).rotateZ(Math.PI / 2)); // hinge pin
   } else if (type === 'button') {
     const b = cyl(0.026 * big, 0.028 * big, 0.022, c, 10); b.position.y = 0.011; g.add(b);
-  } else if (type === 'slider') {
-    const h = box(0.05, 0.035, 0.03, c, 0, 0.018, 0); g.add(h);
+  } else if (type === 'slider') { // cap at the near end of its slot; pushes away from the operator
+    g.add(box(0.05, 0.03, 0.026, c, 0, 0.015, 0)); g.add(box(0.05, 0.006, 0.03, '#e8dcc0', 0, 0.033, 0));
   }
   g.position.set(x, 0, z);
   return g;
 }
-function bezel(type, x, z, o = {}) { // non-moving bases (slots, rings)
-  if (type === 'slider') return box(0.02, 0.006, 0.2, '#151210', x, 0.003, z + 0.08);
-  if (type === 'lever') return box(0.05, 0.03, 0.06, '#2a2420', x, 0.015, z);
-  return cyl(0.04 * (o.big ? 1.5 : 1), 0.045 * (o.big ? 1.5 : 1), 0.008, '#1c1916', 10);
+// non-moving parts under a control: bezel rings, slots, tick marks, switch guards
+function fixtures(t, x, z, o = {}) {
+  const out = [], big = o.big ? 1.5 : 1, d = DEFAULTS[t], range = o.range != null ? o.range : d.range, steps = o.steps != null ? o.steps : d.steps;
+  const at = (m, y = 0) => { m.position.x += x; m.position.y += y; m.position.z += z; out.push(m); return m; };
+  if (t === 'slider') at(box(0.018, 0.006, range + 0.03, '#0e0c0a', 0, 0.003, -range / 2));
+  else if (t === 'lever') { at(box(0.06, 0.014, 0.11, BEZEL, 0, 0.007, 0)); at(box(0.014, 0.015, 0.08, '#0a0908', 0, 0.008, 0)); } // gate the arm swings in
+  else if (t === 'cover') { /* none */ }
+  else if (t === 'toggle') { at(cyl(0.022 * big, 0.026 * big, 0.012, BEZEL, 6), 0.006); if (o.guard) for (const s of [-1, 1]) at(box(0.008, 0.05 * big, 0.05 * big, GUARD, s * 0.026 * big, 0.025 * big, 0)); }
+  else { const r = (t === 'button' ? 0.034 : 0.042) * big; at(cyl(r, r + 0.004, 0.008, BEZEL, 10), 0.004); }
+  if ((t === 'knob' || t === 'rotary') && (steps > 1 || o.ticks)) { // tick marks for each click position
+    const n = steps > 1 ? steps : o.ticks, rest0 = o.rest0 != null ? o.rest0 : range < 360 ? range / 2 : 0, r = 0.052 * big;
+    for (let i = 0; i < n; i++) { const a = rad(rest0 - i * range / Math.max(1, n - 1)); const tk = box(0.006, 0.004, 0.014, '#d8d0b8', -Math.sin(a) * r, 0.002, -Math.cos(a) * r); tk.rotation.y = a; at(tk); }
+  }
+  return out;
 }
-function lamp(name, x, z, r = 0.014) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 4), new THREE.MeshBasicMaterial({ color: '#331a10' })); m.name = name; m.position.set(x, 0.012, z); return m; }
+function lamp(name, x, z, r = 0.014) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#331a10' })); m.name = name; m.position.set(x, 0.004, z); return m;
+}
 function empty(name, pos, look) {
   const o = new THREE.Object3D(); o.name = name; o.position.copy(pos);
   if (look) { const c = new THREE.PerspectiveCamera(); c.position.copy(pos); c.lookAt(look); o.quaternion.copy(c.quaternion); }
   return o;
 }
 
+// Panel coordinates: x across the panel (+ = operator's right, |x| <= 0.42), z down the slope (+ = toward the operator,
+// |z| <= 0.19), y out of the surface. The Ready switch lives at the right end on every desk.
 const LAYOUT = {
-  commander: p => { p.push(['ctl_lever_execute', 'lever', 0.25, -0.06, { big: 1, color: '#d84a2a', range: 70 }], ['ctl_cover_execute', 'cover', 0.25, -0.1, { w: 0.1, d: 0.16 }], ['ctl_rotary_orders', 'rotary', -0.12, -0.04, { steps: 6, big: 1 }], ['ctl_toggle_resolve', 'toggle', 0.06, -0.1, { color: '#e8b04a' }]); },
-  helm: p => { p.push(['ctl_lever_throttle', 'lever', 0.26, -0.08, { steps: 5, big: 1, color: '#5fd0c8' }], ['ctl_knob_rudder', 'knob', -0.06, -0.04, { steps: 5, big: 1, range: 180 }], ['ctl_toggle_evasive', 'toggle', -0.22, 0.06], ['ctl_toggle_jumpspool', 'toggle', 0.06, 0.07, { color: '#e8b04a' }], ['ctl_cover_jump', 'cover', 0.12, -0.12, { w: 0.08, d: 0.09 }], ['ctl_button_jump', 'button', 0.12, -0.08, { big: 1, color: '#e8b04a' }]); },
-  engineer: p => { p.push(['ctl_knob_reactor', 'knob', -0.26, 0.0, { big: 1, steps: 9, color: '#e07a3a' }], ['ctl_button_purge', 'button', -0.26, -0.13, { color: '#d02a20', big: 1 }]); ['engines', 'weapons', 'shields', 'sensors', 'life'].forEach((k, i) => { p.push(['ctl_slider_' + k, 'slider', -0.08 + i * 0.085, -0.14, { steps: 5 }], ['ctl_toggle_overload_' + (i + 1), 'toggle', -0.08 + i * 0.085, 0.1, { color: '#d84a2a' }]); }); },
-  tactical: p => { for (let i = 0; i < 4; i++) p.push(['ctl_toggle_arm_' + (i + 1), 'toggle', -0.06 + i * 0.1, 0.07, { color: '#e0504a' }], ['ctl_rotary_tick_' + (i + 1), 'rotary', -0.06 + i * 0.1, -0.07, { steps: 4, range: 120 }]); p.push(['ctl_knob_shields', 'knob', -0.28, -0.02, { steps: 4, big: 1, range: 270, color: '#5fa8d8' }]); },
-  comms: p => { p.push(['ctl_knob_freq', 'knob', -0.22, -0.03, { big: 1, range: 720, color: '#b88ae8' }], ['ctl_rotary_band', 'rotary', -0.02, -0.06, { steps: 4, range: 120 }], ['ctl_button_hail', 'button', 0.14, -0.08, { color: '#e8b04a' }], ['ctl_button_respond', 'button', 0.24, -0.08, { color: '#7ed060' }], ['ctl_button_broadcast', 'button', 0.34, -0.08, { color: '#5fa8d8' }], ['ctl_toggle_jam', 'toggle', 0.1, 0.08, { color: '#d84a2a' }]); },
-  science: p => { p.push(['ctl_knob_sweep', 'knob', -0.22, -0.03, { big: 1, range: 270, color: '#7ed060' }], ['ctl_rotary_mode', 'rotary', -0.02, -0.06, { steps: 4, range: 120 }], ['ctl_button_scan', 'button', 0.18, -0.06, { big: 1, color: '#7ed060' }], ['ctl_button_probe', 'button', 0.32, 0.04, { color: '#e8b04a' }]); },
+  // the main actions sit left of centre: in landscape the decision panel covers the right third of the view
+  commander: p => { p.push(['ctl_lever_execute', 'lever', -0.24, 0.11, { big: 1, len: 0.1, color: '#d84a2a', range: 70 }], ['ctl_cover_execute', 'cover', -0.24, 0.03, { w: 0.13, d: 0.165, h: 0.165, range: 95 }], ['ctl_rotary_orders', 'rotary', -0.02, 0.05, { steps: 6, big: 1 }], ['ctl_toggle_resolve', 'toggle', 0.16, 0.06, { color: '#e8b04a', guard: 1 }]); },
+  helm: p => { p.push(['ctl_lever_throttle', 'lever', -0.32, 0.04, { steps: 5, big: 1, len: 0.15, color: '#5fd0c8' }], ['ctl_button_jump', 'button', -0.15, 0.06, { big: 1, color: '#e8b04a' }], ['ctl_cover_jump', 'cover', -0.15, 0.004, { w: 0.1, d: 0.115, h: 0.045 }], ['ctl_toggle_jumpspool', 'toggle', 0.0, -0.07, { color: '#e8b04a', guard: 1 }], ['ctl_toggle_evasive', 'toggle', 0.0, 0.09], ['ctl_knob_rudder', 'knob', 0.15, 0.04, { steps: 5, big: 1, range: 180 }]); },
+  engineer: p => { p.push(['ctl_knob_reactor', 'knob', -0.33, 0.07, { big: 1, steps: 9, color: '#e07a3a' }], ['ctl_button_purge', 'button', -0.33, -0.1, { color: '#d02a20', big: 1 }]); ['engines', 'weapons', 'shields', 'sensors', 'life'].forEach((k, i) => { const x = -0.17 + i * 0.085; p.push(['ctl_slider_' + k, 'slider', x, 0.15, { steps: 5 }], ['ctl_toggle_overload_' + (i + 1), 'toggle', x, -0.09, { color: '#d84a2a', guard: 1 }]); }); },
+  tactical: p => { for (let i = 0; i < 4; i++) { const x = -0.15 + i * 0.1; p.push(['ctl_rotary_tick_' + (i + 1), 'rotary', x, 0.08, { steps: 4, range: 120 }], ['ctl_toggle_arm_' + (i + 1), 'toggle', x, -0.06, { color: '#e0504a', guard: 1 }]); } p.push(['ctl_knob_shields', 'knob', -0.33, 0.03, { steps: 4, big: 1, range: 270, rest0: 0, color: '#5fa8d8' }]); },
+  comms: p => { p.push(['ctl_knob_freq', 'knob', -0.3, 0.04, { big: 1, range: 720, color: '#b88ae8', ticks: 9 }], ['ctl_rotary_band', 'rotary', -0.11, 0.07, { steps: 4, range: 120 }], ['ctl_toggle_jam', 'toggle', -0.11, -0.09, { color: '#d84a2a', guard: 1 }], ['ctl_button_hail', 'button', 0.02, 0.06, { color: '#e8b04a' }], ['ctl_button_respond', 'button', 0.11, 0.06, { color: '#7ed060' }], ['ctl_button_broadcast', 'button', 0.2, 0.06, { color: '#5fa8d8' }]); },
+  science: p => { p.push(['ctl_knob_sweep', 'knob', -0.3, 0.04, { big: 1, range: 270, color: '#7ed060' }], ['ctl_rotary_mode', 'rotary', -0.11, 0.07, { steps: 4, range: 120 }], ['ctl_button_scan', 'button', 0.06, 0.05, { big: 1, color: '#7ed060' }], ['ctl_button_probe', 'button', 0.2, 0.06, { color: '#e8b04a' }]); },
 };
 const LAMPS = {
-  commander: () => [1, 2, 3, 4, 5, 6].map(i => ['lmp_station_' + i, -0.3 + i * 0.07, 0.12]),
-  helm: () => [['lmp_jump', 0.2, 0.08]], engineer: () => [1, 2, 3, 4, 5].map(i => ['lmp_overload_' + i, -0.08 + (i - 1) * 0.085 + 0.03, 0.12]),
-  tactical: () => [1, 2, 3, 4].map(i => ['lmp_arm_' + i, -0.06 + (i - 1) * 0.1 + 0.035, 0.1]), comms: () => [['lmp_signal', -0.05, 0.1]], science: () => [['lmp_scan', 0.18, 0.08]],
+  commander: () => [1, 2, 3, 4, 5, 6].map(i => ['lmp_station_' + i, -0.1 + (i - 1) * 0.055, -0.15]),
+  helm: () => [['lmp_jump', -0.15, -0.14]], engineer: () => [1, 2, 3, 4, 5].map(i => ['lmp_overload_' + i, -0.17 + (i - 1) * 0.085, -0.155]),
+  tactical: () => [1, 2, 3, 4].map(i => ['lmp_arm_' + i, -0.15 + (i - 1) * 0.1, -0.14]), comms: () => [['lmp_signal', 0.11, -0.1]], science: () => [['lmp_scan', 0.06, -0.1]],
 };
+// prism under the sloped panel: a box whose corners are moved onto a side profile [front-bottom, front-top, back-top, back-bottom]
+// given as desk [z, y] pairs, extruded across x (avoids pulling ExtrudeGeometry into the bundle)
+function wedge(w, pts) {
+  const geo = new THREE.BoxGeometry(w, 1, 1), pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const front = pa.getZ(i) > 0, up = pa.getY(i) > 0; const [z, y] = pts[front ? (up ? 1 : 0) : (up ? 2 : 3)]; pa.setY(i, y); pa.setZ(i, z); }
+  geo.computeVertexNormals(); return geo;
+}
 
-function buildDesk(role) {
+export function buildDesk(role) {
   const g = new THREE.Group(); g.name = 'desk_' + role;
-  const col = ROLE_COLOR[role];
-  const body = '#6e5c4a', trim = '#45382c';
-  g.add(box(1.04, 0.72, 0.5, body, 0, 0.36, 0.02));
-  g.add(box(1.08, 0.04, 0.54, trim, 0, 0.74, 0.02));
-  g.add(box(1.0, 0.05, 0.03, col, 0, 0.69, -0.24, { emissive: col, emissiveIntensity: 0.15 }));
-  // sloped control panel
-  const panel = new THREE.Group(); panel.name = 'panel'; panel.position.set(0, 0.78, 0.0); panel.rotation.x = 0.28; g.add(panel);
-  panel.add(box(0.98, 0.02, 0.36, '#5a4c40', 0, -0.01, 0));
-  // riser with screens
-  g.add(box(1.0, 0.5, 0.1, trim, 0, 1.0, 0.24));
-  const mkScreen = (name, w, h, x, y, z) => {
-    const hous = box(w + 0.05, h + 0.05, 0.06, '#1b1815', x, y, z); g.add(hous);
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: '#ffffff' })); s.name = name; s.position.set(x, y, z - 0.032); s.rotation.y = Math.PI; g.add(s);
+  const col = ROLE_COLOR[role], body = '#6e5c4a', trim = '#45382c', D = DESK;
+  // cabinet, desktop with a knee overhang toward the operator, role-colour edge strip facing the operator
+  g.add(box(1.04, D.top - 0.04, 0.5, body, 0, (D.top - 0.04) / 2, -0.04));
+  g.add(box(1.1, 0.04, 0.64, trim, 0, D.top - 0.02, 0.02));
+  g.add(box(1.1, 0.024, 0.012, col, 0, D.top - 0.022, 0.346, { emissive: col, emissiveIntensity: 0.35 }));
+  // sloped control panel: low edge toward the operator, rising toward the screens
+  const a = D.panelTilt, fy = D.top + D.lip, dz = D.panelD * Math.cos(a), dy = D.panelD * Math.sin(a);
+  g.add(new THREE.Mesh(wedge(D.panelW - 0.01, [[D.panelFront, D.top], [D.panelFront, fy - 0.014], [D.panelFront - dz, fy + dy - 0.014], [D.panelFront - dz, D.top]]), mat(trim))); // just under the plate
+  const panel = new THREE.Group(); panel.name = 'panel'; panel.position.set(0, fy + dy / 2, D.panelFront - dz / 2); panel.rotation.x = a; g.add(panel);
+  panel.add(box(D.panelW, 0.012, D.panelD, PANEL, 0, -0.006, 0));
+  // riser with the screens, tilted back a little for reading
+  g.add(box(1.04, 0.56, 0.12, trim, 0, D.top + 0.28, -0.24));
+  const scr = new THREE.Group(); scr.name = 'screens'; scr.position.set(0, 1.08, -0.17); scr.rotation.x = -D.screenTilt; g.add(scr);
+  const mkScreen = (name, w, h, x, y) => {
+    scr.add(box(w + 0.05, h + 0.05, 0.05, '#1b1815', x, y, 0));
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: '#ffffff' })); s.name = name; s.position.set(x, y, 0.026); scr.add(s);
   };
-  mkScreen('scr_main', 0.45, 0.3, -0.06, 1.04, 0.2);
-  mkScreen('scr_aux', 0.2, 0.15, 0.33, 0.98, 0.2);
-  if (role === 'engineer') { const gauge = cyl(0.06, 0.06, 0.02, '#d8d0b8', 12); gauge.rotation.x = Math.PI / 2; gauge.position.set(0.33, 1.17, 0.18); g.add(gauge); const n = new THREE.Group(); n.name = 'ndl_heat'; n.position.set(0.33, 1.17, 0.168); n.userData = { axis: 'z', range: 240 }; n.add(box(0.006, 0.05, 0.004, '#c02020', 0, 0.022, 0)); g.add(n); n.rotation.z = 2.1; n.userData.rest = 2.1; }
-  if (role === 'commander') { const bg = box(0.04, 0.2, 0.01, '#1a1a1a', 0.33, 1.17, 0.19); g.add(bg); const b = new THREE.Group(); b.name = 'bar_resolve'; b.position.set(0.33, 1.075, 0.183); b.add(box(0.03, 0.19, 0.006, '#e8b04a', 0, 0.095, 0, { emissive: '#e8b04a', emissiveIntensity: 0.6 })); g.add(b); }
+  mkScreen('scr_main', 0.45, 0.3, -0.08, 0);
+  mkScreen('scr_aux', 0.2, 0.15, 0.3, -0.06);
+  if (role === 'engineer') { const gauge = cyl(0.06, 0.06, 0.02, '#d8d0b8', 12); gauge.rotation.x = Math.PI / 2; gauge.position.set(0.3, 0.12, 0.01); scr.add(gauge); const n = new THREE.Group(); n.name = 'ndl_heat'; n.position.set(0.3, 0.12, 0.022); n.userData = { axis: 'y', range: 240 }; n.add(box(0.006, 0.05, 0.004, '#c02020', 0, 0.022, 0)); scr.add(n); n.rotation.z = 2.1; n.userData.rest = 2.1; }
+  if (role === 'commander') { scr.add(box(0.2, 0.05, 0.012, '#1a1a1a', 0.3, 0.12, 0.01)); const b = new THREE.Group(); b.name = 'bar_resolve'; b.position.set(0.21, 0.12, 0.018); b.rotation.z = -Math.PI / 2; b.add(box(0.03, 0.18, 0.006, '#e8b04a', 0, 0.09, 0, { emissive: '#e8b04a', emissiveIntensity: 0.6 })); scr.add(b); }
   // controls on the panel
-  const list = []; LAYOUT[role](list); list.push(['ctl_toggle_ready', 'toggle', -0.4, -0.1, { big: 1, color: '#7ed060' }]);
-  for (const [n, t, x, z, o] of list) { if (t !== 'cover') { const b = bezel(t, x, z, o || {}); if (t !== 'slider') b.position.set(x, 0.004, z); panel.add(b); } panel.add(ctl(n, t, x, z, o || {})); }
+  const list = []; LAYOUT[role](list); list.push(['ctl_toggle_ready', 'toggle', 0.34, 0.07, { big: 1, color: '#7ed060' }]);
+  for (const [n, t, x, z, o] of list) { for (const f of fixtures(t, x, z, o || {})) panel.add(f); panel.add(ctl(n, t, x, z, o || {})); }
   for (const [n, x, z] of LAMPS[role]()) panel.add(lamp(n, x, z));
-  panel.add(lamp('lmp_ready', -0.4, 0.04, 0.018));
-  // dice cup spot, lamp, mug
-  const ds = empty('dice_spot', new THREE.Vector3(0.47, 0.76, -0.12)); g.add(ds);
-  g.add(empty('dice_land', new THREE.Vector3(0.4, 0.76, -0.2)));
-  g.add(empty('seat_operator', new THREE.Vector3(0, 0, -0.6)));
-  const mug = cyl(0.03, 0.028, 0.08, '#8a3a2a', 8); mug.position.set(-0.47, 0.8, 0.1); g.add(mug);
-  // cameras (Blender-style: look down local -Z). Operator sits at -Z, looks toward +Z (the window, after desk yaw).
-  g.add(empty('cam_land', new THREE.Vector3(0, 1.52, -1.0), new THREE.Vector3(0, 0.92, 0.9)));
-  g.add(empty('cam_port', new THREE.Vector3(0, 1.74, -0.94), new THREE.Vector3(0, 0.86, 0.42)));
-  g.add(empty('cam_scope', new THREE.Vector3(-0.06, 1.04, -0.25), new THREE.Vector3(-0.06, 1.04, 0.2)));
+  panel.add(lamp('lmp_ready', 0.34, -0.08, 0.018));
+  // dice cup on the shelf at the operator's right hand; the d20 lands toward the middle. Mug on the left.
+  g.add(empty('dice_spot', new THREE.Vector3(0.46, D.top, 0.25)));
+  g.add(empty('dice_land', new THREE.Vector3(0.36, D.top, 0.29)));
+  g.add(empty('seat_operator', new THREE.Vector3(0, 0, 0.62)));
+  const mug = cyl(0.03, 0.028, 0.08, '#8a3a2a', 8); mug.position.set(-0.46, D.top + 0.04, 0.25); g.add(mug);
+  // cameras (look down their local -Z, like Blender cameras): behind the seat, looking over the panel at the window
+  g.add(empty('cam_land', new THREE.Vector3(0, 1.52, 1.0), new THREE.Vector3(0, 0.92, -0.9)));
+  g.add(empty('cam_port', new THREE.Vector3(0, 1.74, 0.94), new THREE.Vector3(0, 0.86, -0.42)));
+  g.add(empty('cam_scope', new THREE.Vector3(-0.08, 1.12, 0.32), new THREE.Vector3(-0.08, 1.08, -0.17)));
   return g;
 }
 
 // ---------------- bridge room ----------------
-function buildBridge() {
+export function buildBridge() {
   const g = new THREE.Group(); g.name = 'bridge';
   const wall = '#5a4c40', dark = '#3a3028', metal = '#7a6e62';
   g.add(box(10, 0.1, 10, '#4a3e34', 0, -0.05, 0));
@@ -189,7 +235,7 @@ function buildSpace() {
   return g;
 }
 // Placeholder ship meshes per hull slot (swapped for Bryn's ship_*.glb when present)
-function buildShipPlaceholder(slot, color) {
+export function buildShipPlaceholder(slot, color) {
   const g = new THREE.Group(); g.name = slot; const hull = color || '#7a7068';
   const add = (m) => { g.add(m); return m; };
   if (slot === 'ship_raider') { add(box(1.2, 0.6, 4, hull)); add(box(4, 0.15, 1.2, '#8a3a2a', 0, 0, 0.6)); add(box(0.5, 0.5, 1, '#333', 0, 0.4, 0.6)); }
@@ -256,7 +302,7 @@ export function initScene(canvas, settings) {
 function placeDesk(role, desk) {
   const P = DESK_POS[role];
   if (S.desks[role]) { S.scene.remove(S.desks[role]); }
-  desk.position.set(P.x, P.y, P.z); desk.rotation.y = Math.PI + P.yaw; // desk +Z faces the window (-Z world)
+  desk.position.set(P.x, P.y, P.z); desk.rotation.y = P.yaw; // desk -Z (its window side) faces the window (-Z world)
   S.scene.add(desk); S.desks[role] = desk;
   bindDesk(role, desk);
   desk.updateMatrixWorld(true);
@@ -270,7 +316,8 @@ function bindDesk(role, desk) {
   desk.traverse(o => {
     if (o.name.startsWith('ctl_')) {
       const d = DEFAULTS[o.userData.type] || DEFAULTS.button; const u = o.userData;
-      const c = { obj: o, type: u.type || 'button', axis: u.axis || d.axis, range: +(u.range != null ? u.range : d.range), steps: +(u.steps != null ? u.steps : d.steps), rest: { p: o.position.clone(), r: o.rotation.clone() }, v: 0, shown: 0 };
+      const type = DEFAULTS[u.type] ? u.type : 'button', axis = AXIS[u.axis] ? u.axis : d.axis;
+      const c = { obj: o, type, axis, vec: AXIS[axis], range: +(u.range != null ? u.range : d.range), steps: +(u.steps != null ? u.steps : d.steps), rest: { p: o.position.clone(), q: o.quaternion.clone() }, v: 0, shown: 0 };
       S.ctl[role][o.name] = c;
     }
     else if (o.name.startsWith('lmp_')) { if (o.material) { o.material = o.material.clone(); } S.lamps[role][o.name] = o; }
@@ -295,8 +342,8 @@ function bindDesk(role, desk) {
       const lb = new THREE.Box3(); c.obj.traverse(ch => { if (ch.isMesh) { ch.geometry.computeBoundingBox(); const b2 = ch.geometry.boundingBox.clone(); b2.applyMatrix4(ch.matrix); lb.union(b2); } });
       const ls = lb.getSize(new THREE.Vector3()), lc = lb.getCenter(new THREE.Vector3());
       hit.geometry = new THREE.BoxGeometry(Math.max(0.075, ls.x * big), Math.max(0.08, ls.y * big), Math.max(0.075, ls.z * big));
-      hit.position.copy(c.obj.position).add(lc.applyEuler(c.obj.rotation)); hit.quaternion.copy(c.obj.quaternion);
-      if (c.type === 'slider') { hit.quaternion.identity(); hit.position.copy(c.rest.p); hit.position.z += c.range / 2; hit.geometry = new THREE.BoxGeometry(0.07, 0.06, c.range + 0.08); }
+      hit.position.copy(c.obj.position).add(lc.applyQuaternion(c.obj.quaternion)); hit.quaternion.copy(c.obj.quaternion);
+      if (c.type === 'slider') { hit.quaternion.copy(c.rest.q); hit.position.copy(c.rest.p).addScaledVector(c.vec.clone().applyQuaternion(c.rest.q), MOVE_SIGN.slider * c.range / 2); hit.geometry = new THREE.BoxGeometry(0.07, 0.06, c.range + 0.08); }
       if (c.type === 'cover') hit.geometry = new THREE.BoxGeometry(Math.max(0.075, ls.x * 1.3), 0.12, Math.max(0.075, ls.z * 1.3));
       c.obj.parent.add(hit);
     } else hit.visible = false;
@@ -318,12 +365,13 @@ export function resize() {
 export function setCtl(role, name, v) {
   const c = S.ctl[role] && S.ctl[role][name]; if (!c) return; c.v = v;
 }
+const _ax = new THREE.Vector3(), _qa = new THREE.Quaternion();
 function applyCtl(c, dt) {
-  const t = c.steps > 1 ? c.v / (c.steps - 1) : c.v;
+  const v = c.pin != null ? c.pin : c.v, t = c.steps > 1 ? v / (c.steps - 1) : v; // pin: inspection override (tools/test/inspect.cjs)
   c.shown = lerp(c.shown, t, Math.min(1, dt * 18));
-  const o = c.obj, ax = c.axis;
-  if (c.type === 'slider' || c.type === 'button') { o.position.copy(c.rest.p); const d = (c.type === 'button' ? -1 : 1) * c.range * c.shown; if (ax === 'x') o.position.x += d; else if (ax === 'y') o.position.y += d; else o.position.z += d; }
-  else { const ang = THREE.MathUtils.degToRad(c.range) * c.shown * (c.type === 'knob' || c.type === 'rotary' || c.type === 'cover' ? -1 : 1); o.rotation.copy(c.rest.r); if (ax === 'x') o.rotation.x += ang; else if (ax === 'y') o.rotation.y += ang; else o.rotation.z += ang; }
+  const o = c.obj;
+  if (MOVE_SIGN[c.type]) { o.position.copy(c.rest.p).addScaledVector(_ax.copy(c.vec).applyQuaternion(c.rest.q), MOVE_SIGN[c.type] * c.range * c.shown); }
+  else o.quaternion.copy(c.rest.q).multiply(_qa.setFromAxisAngle(c.vec, ROT_SIGN * THREE.MathUtils.degToRad(c.range) * c.shown)); // about its own local axis
 }
 export function setLamp(role, name, color, k = 1) {
   const l = S.lamps[role] && S.lamps[role][name]; if (!l || !l.material) return;
@@ -339,7 +387,7 @@ export function setCrew(list) { // list: [{role, crew}] for seats to show
   for (const role of ROLES) {
     const c = list[role], cur = S.crew[role];
     if (cur && (!c || cur.userData.id !== c.id)) { S.scene.remove(cur); S.crew[role] = null; }
-    if (c && !S.crew[role]) { const g = buildCrew(c); g.userData.id = c.id; const desk = S.desks[role]; const seat = desk.getObjectByName('seat_operator'); const p = seat.getWorldPosition(new THREE.Vector3()); g.position.copy(p); g.rotation.y = desk.rotation.y; S.scene.add(g); S.crew[role] = g; }
+    if (c && !S.crew[role]) { const g = buildCrew(c); g.userData.id = c.id; const desk = S.desks[role]; const seat = desk.getObjectByName('seat_operator'); const p = seat.getWorldPosition(new THREE.Vector3()); g.position.copy(p); g.rotation.y = desk.rotation.y + Math.PI; /* crew face their desk */ S.scene.add(g); S.crew[role] = g; }
   }
   for (const role of ROLES) if (S.crew[role]) S.crew[role].visible = role !== S.station || S.scope;
 }
@@ -352,7 +400,7 @@ function updateDice(dt) {
     d.t += dt * (S.settings.reduceMotion ? 10 : 1);
     const t = Math.min(1, d.t / 0.9);
     d.cup.rotation.z = t < 0.3 ? Math.sin(d.t * 60) * 0.15 * (1 - t / 0.3) : 0;
-    const dest = d.nat === 1 ? d.land.clone().add(new THREE.Vector3(0.05, -0.05, -0.08)) : d.land;
+    const dest = d.nat === 1 ? d.land.clone().add(new THREE.Vector3(-0.02, -0.06, 0.1)) : d.land;
     const p = d.spot.clone().lerp(dest, t); p.y = d.spot.y + 0.02 + Math.sin(t * Math.PI) * (d.nat === 20 ? 0.16 : 0.1) + (d.nat === 1 && t > 0.8 ? -(t - 0.8) * 0.5 : 0);
     d.d20.position.copy(p);
     d.d20.rotation.set(d.spin.x * (1 - t), d.spin.y * (1 - t), d.spin.z * (1 - t));
@@ -423,6 +471,12 @@ function updateFx(dt) {
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 function targetPose() {
   const desk = S.desks[S.station]; desk.updateMatrixWorld();
+  if (S.camOverride) { // debug/inspection camera: desk-local pos and look target
+    const o = S.camOverride, d = S.desks[o.role || S.station]; d.updateMatrixWorld();
+    const pos = d.localToWorld(new THREE.Vector3(...o.pos)), look = d.localToWorld(new THREE.Vector3(...o.look));
+    const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(0, 1, 0));
+    return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), fov: o.fov || 40 };
+  }
   if (S.scope) {
     const scr = desk.getObjectByName('scr_main'); const c = scr.getWorldPosition(new THREE.Vector3()); const n = new THREE.Vector3(0, 0, 1).applyQuaternion(scr.getWorldQuaternion(new THREE.Quaternion()));
     const vfov = THREE.MathUtils.degToRad(45), aspect = S.camera.aspect; const w = 0.5, h = 0.34;
@@ -440,7 +494,7 @@ function updateCamera(dt, snap) {
   S.camera.fov = lerp(S.camera.fov, T.fov, k); S.camera.updateProjectionMatrix();
   if (S.shake > 0 && !S.settings.reduceMotion) { S.camera.position.x += (Math.random() - 0.5) * S.shake * 0.05; S.camera.position.y += (Math.random() - 0.5) * S.shake * 0.05; }
   S.shake = Math.max(0, S.shake - dt * 2.5);
-  const desk = S.desks[S.station]; S.key.position.copy(desk.localToWorld(new THREE.Vector3(-0.3, 1.6, -0.3)));
+  const desk = S.desks[S.station]; S.key.position.copy(desk.localToWorld(new THREE.Vector3(0.3, 1.6, 0.35)));
 }
 export function setStation(role, snap) { S.station = role; S.scope = false; if (snap) updateCamera(0, true); }
 export function setScope(on) { S.scope = on; }

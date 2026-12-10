@@ -2,6 +2,25 @@
 
 Newest first. Each pass: what changed, how it was checked, and what's next. The forward plan lives in [ROADMAP.md](ROADMAP.md).
 
+## Pass 1.1: placeholder desks as Bryn's primitives (2026-12-10)
+
+Bryn is now modelling from the code placeholders, so their layout, proportions and orientation were inspected close up and fixed.
+
+**Fixed**
+- Control panels sloped **away** from the operator on all six desks (`panel.rotation.x` had the wrong sign). They now rise toward the screens on a wedge, 17 degrees, facing the operator. Screens tilt back 8 degrees.
+- The dice cup sat half off the panel corner; it and the mug now stand on a 13 cm front shelf. A natural 1 still rolls off the edge.
+- Levers dipped through the panel at full travel; they now lean toward the operator at rest and tip away, in a short gate. Covers hinged on the near edge and flipped toward the operator; they are now hoods hinged on the far edge that lift away (the Execute hood covers the whole lever). Toggle bats, knob pointers (rest at the minimum, middle of the range straight ahead), rotary chicken-heads, tick marks, guard rails on guarded switches, slider slots running away from the operator.
+- Main actions (Execute, Jump, throttle) moved left of centre so the landscape decision panel no longer hides them. Ready stays at the right end on every desk.
+- **Axis conventions**: the spec said forward is +Y in Blender, but the glTF exporter maps Blender -Y to +Z. Desks now put the operator on +Z (Blender -Y, the Front view side, +X to the operator's right); `ctl_` `axis` is named in Blender local axes and every type has one fixed motion direction (spec 3.1). Controls now rotate and slide about their own local axis (quaternion), so rotated controls in Bryn's files move correctly.
+
+**Added**: `tools/export-placeholders.mjs` writes `art/placeholders/*.glb` (six desks, bridge, dice cup, seven ships) with names, pivots and custom properties for Bryn to import. `tools/test/inspect.cjs` takes isolated close-ups of each desk from fixed cameras with controls at rest, half or full travel and the dice mid-roll. Debug: `__dbg.S` (scene state) and `S.camOverride`.
+
+**Spec**: v2.3 (section 2 axes, 3.1 motion table, new 3.6 reference layout and starter files).
+
+**Checks run**: close-ups of all six desks at rest, half and full travel, covers open, dice mid-hop; in-game portrait (390x844) and landscape (844x390) on every station; tap/drag picking of 12 controls across all desks in both orientations; every exported desk `.glb` loaded back through the Art Lab with no missing nodes and the same look; smoke tests (land/helm, port/commander) and the multiplayer test pass with no page errors.
+
+![Before and after](img/before-after.png)
+
 ## Pass 1: first playable (2026-12-09)
 
 **Delivered**: the whole game loop in one HTML file. 3D bridge with six working desks, simultaneous turns, encounters with control-driven puzzles, hex combat, mining, ports, contracts, factions with memory, four stake arcs with endings, permadeath crew and memorial, solo AI crew with station hopping, WebRTC co-op with copy-paste codes and an optional relay, save codes, synthesized audio, Art Lab. Full list in ROADMAP.md.
