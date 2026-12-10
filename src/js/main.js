@@ -1,6 +1,6 @@
 // Entry: session state, control bindings, host loop (AI crew), resolution playback, multiplayer glue.
 import * as SC from './scene.js';
-import { drawScreens, screenToHex, chartHit, schematicHit, HEX } from './screens.js';
+import { drawScreens, screenToHex, chartHit, schematicHit, HEX, padHit, benchHit } from './screens.js';
 import { ROLES, ROLE_NAME, WEAPONS, HULLS, ENCOUNTERS } from './data.js';
 import { newGame, newRun, act, aiPlan, encStage, lockOn, resoOn, anySignal, ENC, neighbors, replotHelm } from './game.js';
 import { crewAt, crewById } from './rules.js';
@@ -9,11 +9,11 @@ import { autosave, loadAuto, loadProfile, saveProfile, loadSettings, saveSetting
 import { sfx, unlock, music, A, setVolumes } from './audio.js';
 import { NET, broadcast, send, toHost, leave } from './net.js';
 import { UI, initUI, renderHUD, showMenu, toast, ticker, flashExecuteWarn, openOverlay, closeOverlay } from './ui.js';
-import { uid, clamp, hdist } from './util.js';
+import { uid, clamp, hdist, hxy, esc } from './util.js';
 
 export const SES = {
   G: null, local: 'commander', seats: {}, players: {}, profile: null, settings: null,
-  inGame: false, dirty: 1, anim: { ships: {}, until: 0, q: [] }, rolls: {}, rollLog: [], lastSeq: -1, rev: 0, lastSent: 0, pingAt: 0,
+  inGame: false, dirty: 1, anim: { ships: {}, proj: {}, until: 0, q: [] }, rolls: {}, rollLog: [], lastSeq: -1, rev: 0, lastSent: 0, pingAt: 0,
 };
 window.__dw = SES; // handy for debugging in the console
 import { startEncounter } from './game.js';
@@ -49,7 +49,7 @@ function applyAct(a, byRole) {
 // ---------------- control bindings ----------------
 const P = () => SES.G.run.plans;
 const plan = (st, key, val) => dispatch({ type: 'plan', st, key, val });
-const BUS = ['eng', 'wep', 'shd', 'sen', 'life'];
+const BUS = ['eng', 'wep', 'rad', 'sen', 'life'];
 export const BIND = {
   commander: {
     ctl_lever_execute: { label: 'Execute', get: () => 0, set: v => { if (v >= 0.85) pullExecute(); } },
@@ -67,11 +67,11 @@ export const BIND = {
   },
   engineer: {
     ctl_knob_reactor: { label: 'Reactor output', get: () => P().engineer.reactor - 2, set: v => plan('engineer', 'reactor', v + 2), fmt: v => `Reactor ${v + 2}${v + 2 > 6 ? ' (hot)' : ''}` },
-    ctl_button_purge: { label: 'Coolant purge', get: () => P().engineer.purge, set: () => plan('engineer', 'purge', P().engineer.purge ? 0 : 1) },
+    ctl_button_purge: { label: 'Coolant purge', fmt: () => { const s = SES.G.run.ship; return s.coolant > 0 ? `Purge: dump 8 heat (${s.coolant} canister${s.coolant > 1 ? 's' : ''})` : 'Purge dry: dump 5 heat, reactor halved next turn'; }, get: () => P().engineer.purge, set: () => plan('engineer', 'purge', P().engineer.purge ? 0 : 1) },
   },
-  tactical: { ctl_knob_shields: { label: 'Shield facing', get: () => P().tactical.face, set: v => plan('tactical', 'face', v), fmt: v => 'Shields: ' + ['fore', 'starboard', 'aft', 'port'][v] } },
+  tactical: { ctl_knob_vanes: { label: 'Radiator vanes', get: () => P().tactical.face, set: v => plan('tactical', 'face', v), fmt: v => 'Vanes face ' + ['fore', 'starboard', 'aft', 'port'][v] + ': energy hits there add half heat' } },
   comms: {
-    ctl_knob_freq: { label: 'Frequency', get: () => P().comms.freq, set: v => plan('comms', 'freq', Math.round(v * 400) / 400), fmt: v => 'Freq ' + (v * 100).toFixed(1) },
+    ctl_knob_freq: { label: 'Frequency', get: () => P().comms.freq, set: v => plan('comms', 'freq', Math.round(v * 400) / 400), fmt: v => { const r = SES.G.run, st = r && r.mode === 'enc' && encStage(r); return st && st.glyph ? 'Glyph ' + (Math.min(11, Math.floor(v * 12)) + 1) + ' of 12' : 'Freq ' + (v * 100).toFixed(1); } },
     ctl_rotary_band: { label: 'Band', get: () => P().comms.band, set: v => plan('comms', 'band', v), fmt: v => 'Band ' + 'ABCD'[v] },
     ctl_toggle_jam: { label: 'Jammer', get: () => P().comms.jam, set: v => plan('comms', 'jam', v) },
     ctl_button_hail: { label: 'Hail', get: () => P().comms.hail, set: () => commsButton('hail') },
@@ -79,14 +79,14 @@ export const BIND = {
     ctl_button_broadcast: { label: 'Broadcast to crew', get: () => 0, set: () => commsButton('broadcast') },
   },
   science: {
-    ctl_knob_sweep: { label: 'Sweep', get: () => P().science.sweep, set: v => plan('science', 'sweep', Math.round(v * 200) / 200), fmt: v => 'Sweep ' + Math.round(v * 100) },
+    ctl_knob_sweep: { label: 'Sweep', get: () => P().science.sweep, set: v => plan('science', 'sweep', Math.round(v * 200) / 200), fmt: v => { const r = SES.G.run, st = r && r.mode === 'enc' && encStage(r); return st && st.deduce ? 'Select: ' + (st.deduce.items || [])[Math.min((st.deduce.items || []).length - 1, Math.floor(v * (st.deduce.items || []).length))] : 'Sweep ' + Math.round(v * 100); } },
     ctl_rotary_mode: { label: 'Sensor mode', get: () => P().science.mode, set: v => plan('science', 'mode', v), fmt: v => ['EM', 'Gravimetric', 'Bio', 'Chem'][v] },
     ctl_button_scan: { label: 'Scan', get: () => P().science.scan, set: () => plan('science', 'scan', P().science.scan ? 0 : 1) },
     ctl_button_probe: { label: 'Probe', get: () => P().science.probe, set: () => { if (SES.G.run.ship.probes <= 0) return toast('No probes left.'); plan('science', 'probe', P().science.probe ? 0 : 1); } },
   },
 };
 BUS.forEach((k, i) => {
-  const n = ['engines', 'weapons', 'shields', 'sensors', 'life'][i];
+  const n = ['engines', 'weapons', 'radiators', 'sensors', 'life'][i];
   BIND.engineer['ctl_slider_' + n] = { label: n[0].toUpperCase() + n.slice(1) + ' power', get: () => P().engineer.power[k], set: v => plan('engineer', 'power.' + k, v) };
   BIND.engineer['ctl_toggle_overload_' + (i + 1)] = { label: 'Overload ' + n, get: () => P().engineer.overload[i], set: v => plan('engineer', 'overload.' + i, v) };
 });
@@ -96,10 +96,54 @@ for (let i = 0; i < 4; i++) {
 }
 for (const r of ROLES) BIND[r].ctl_toggle_ready = { label: 'READY', get: () => SES.G.run.ready[r] ? 1 : 0, set: v => dispatch({ type: 'ready', st: r, val: v }) };
 
+// What each control does, for hover and long-press tips. Functions get the run so the text can follow the situation.
+const md = r => r && r.mode;
+const stg = r => r && r.mode === 'enc' && encStage(r);
+export const HELP = {
+  ctl_lever_execute: r => 'Ends the turn: everyone\'s plans play out together. Lift the safety cover, then drag the lever up.',
+  ctl_cover_execute: 'Safety cover over the EXECUTE lever. Click to lift it.',
+  ctl_rotary_orders: 'Point at a station to give its next check +2. Click to step, or drag sideways.',
+  ctl_toggle_resolve: 'ON: a failed check spends 1 Resolve (★) to reroll.',
+  ctl_toggle_ready: r => SES.local === 'commander' ? 'Flip when your plan is set.' : 'Flip when your plan is set. The Commander executes once everyone is ready.',
+  ctl_lever_throttle: r => md(r) === 'combat' ? 'How many hexes we move this turn. Each step costs engine power.' : md(r) === 'mine' ? 'Hold at 1 to keep station over the pocket.' : 'Throttle. Out here it sets cruise; plot a jump on your screen.',
+  ctl_knob_rudder: 'Turns the ship at the end of the turn, after moving. Points our guns.',
+  ctl_toggle_evasive: 'Jink and weave: harder to hit, costs 1 engine power and spoils our own aim a little.',
+  ctl_cover_jump: 'Safety cover over the JUMP button.',
+  ctl_toggle_jumpspool: 'Spool the jump drive. Two turns spooled, then JUMP escapes the fight.',
+  ctl_button_jump: 'Emergency jump out of a fight (needs 2 turns of spool). Costs fuel and shakes the hold.',
+  ctl_knob_reactor: 'Reactor output: the power to split across the sliders. Above 6 runs hot and adds heat.',
+  ctl_button_purge: r => md(r) === 'mine' ? 'Vent the mining coil before it blows.' : 'Dump heat now. A coolant canister (❄) dumps 8; dry, it dumps 5 and halves the reactor next turn.',
+  ctl_slider_engines: 'Power to engines: each point is one hex of movement, plus evasive and jump spool.',
+  ctl_slider_weapons: r => md(r) === 'mine' ? 'Weapons power drives the mining coil.' : 'Power to weapons: each armed gun needs its share.',
+  ctl_slider_radiators: 'Power to the radiators: vents more heat at the end of each turn. Heat is our only shield.',
+  ctl_slider_sensors: 'Power to sensors: needed for Science scans and Comms jamming.',
+  ctl_slider_life: 'Life support. Starve it and the crew takes stress.',
+  ctl_knob_vanes: 'Radiator vanes: point them at the enemy with energy guns. Energy hits on that face add half heat.',
+  ctl_knob_freq: r => stg(r) && stg(r).glyph ? 'Pick a glyph. RESPOND adds it to your reply, HAIL deletes one.' : 'Tune the receiver. Match a signal and the static clears.',
+  ctl_rotary_band: 'Radio band A to D. Signals live on one band.',
+  ctl_toggle_jam: 'Jam their targeting: they hit less. Uses sensor power.',
+  ctl_button_hail: r => md(r) === 'combat' ? 'Demand surrender. Works best when they are hurt or overheating.' : stg(r) && stg(r).glyph ? 'Delete the last glyph of your reply.' : 'Open a channel.',
+  ctl_button_respond: r => stg(r) && stg(r).glyph ? 'Add the glyph under the knob to your reply (3 max).' : 'Back a Comms option in the decision panel.',
+  ctl_button_broadcast: 'Ping the whole crew: flashes your station on every screen.',
+  ctl_knob_sweep: r => stg(r) && stg(r).deduce ? 'Select a suspect on the bench. Commit with the Science option.' : md(r) === 'mine' ? 'Sweep for the density peak: the coil bites hardest there.' : 'Sensor sweep. Match the reading on your screen.',
+  ctl_rotary_mode: 'Sensor mode: EM, gravimetric, bio or chem. Each scan reads with the mode you set.',
+  ctl_button_scan: r => md(r) === 'combat' ? 'Scan the selected contact: shows its weak points and its next move.' : 'Scan with the current mode.',
+  ctl_button_probe: 'Launch a probe (◎). In a fight it decoys torpedoes.',
+};
+for (let i = 1; i <= 5; i++) HELP['ctl_toggle_overload_' + i] = 'Overload this bus for a big boost this turn. Adds heat, and it can burn the system out.';
+for (let i = 1; i <= 4; i++) { HELP['ctl_toggle_arm_' + i] = r => { const w = r && r.ship.weapons[i - 1], W = w && WEAPONS[w]; return !W ? 'Empty hardpoint.' : `Arm the ${W.name}. ${W.kind === 'energy' ? 'Energy: piles heat on the target, and warms us too.' : W.homing ? 'Torpedo: flies a few hexes a tick and chases its target.' : 'Kinetic: hits at once up close, flies (and can be dodged) beyond ' + W.spd + ' hexes.'}`; }; HELP['ctl_rotary_tick_' + i] = 'Which of the four ticks this gun fires on. Fire when the target is in your arc.'; }
+export function ctlHelp(name) { const h = HELP[name]; return typeof h === 'function' ? h(SES.G && SES.G.run) : h || ''; }
+
 function commsButton(kind) {
   const run = SES.G.run;
   if (kind === 'broadcast') { if (NET.role === 'guest') toHost({ t: 'ping', from: SES.local }); else { broadcast({ t: 'ping', from: SES.local }); } toast('Comms: listen up!'); sfx('alarm'); return; }
   if (run.mode === 'combat' && kind === 'hail') return plan('comms', 'hail', P().comms.hail ? 0 : 1);
+  const gst = run.mode === 'enc' && encStage(run);
+  if (gst && gst.glyph && run.enc.gl && (kind === 'respond' || kind === 'hail')) { // glyph pad: RESPOND adds the glyph under the knob, HAIL deletes
+    const r = (P().comms.reply || []).slice();
+    if (kind === 'respond') { if (r.length >= 3) r.length = 0; r.push(Math.min(11, Math.floor(P().comms.freq * 12))); } else r.pop();
+    return plan('comms', 'reply', r);
+  }
   if (run.mode === 'enc') { // back a Comms option
     const st = encStage(run); if (!st) return; const opts = st.opts.map((o, i) => [o, i]).filter(([o]) => o.st === 'comms');
     if (!opts.length) return toast('Nothing for Comms to say here.');
@@ -108,6 +152,7 @@ function commsButton(kind) {
   } else toast('Nobody on the line.');
 }
 let execArmedAt = 0;
+export function execButton() { P().commander.cover = 1; SC.setCtl('commander', 'ctl_cover_execute', 1); SC.setCtl('commander', 'ctl_lever_execute', 1); setTimeout(() => SC.setCtl('commander', 'ctl_lever_execute', 0), 400); pullExecute(); }
 function pullExecute() {
   const run = SES.G.run; if (!run) return;
   if (!P().commander.cover) return toast('Flip up the safety cover first.');
@@ -134,6 +179,11 @@ function onDown(e) {
   const b = BIND[h.role] && BIND[h.role][h.name]; if (!b) return;
   const cur = b.get();
   drag = { h, b, y0: e.clientY, x0: e.clientX, v0: cur, moved: false, last: cur };
+  if (e.pointerType === 'touch') { // long press = what is this?
+    const ev = { clientX: e.clientX, clientY: e.clientY };
+    drag.lp = setTimeout(() => { if (drag && !drag.moved) { drag.long = 1; tip(b, b.get(), ev, ctlHelp(h.name)); } }, 450);
+    if (h.type === 'toggle' || h.type === 'cover' || h.type === 'button') { drag.defer = 1; return; }
+  }
   if (h.type === 'toggle' || h.type === 'cover') { const nv = cur ? 0 : 1; b.set(nv); SC.setCtl(h.role, h.name, nv); sfx('toggle'); tip(b, nv, e); drag = null; SES.dirty++; return; }
   if (h.type === 'button') { b.set(1); sfx('button'); const c = SC.S.ctl[h.role][h.name]; c.v = 1; setTimeout(() => { c.v = 0; }, 160); tip(b, b.get(), e); drag = null; SES.dirty++; return; }
   tip(b, cur, e);
@@ -141,24 +191,56 @@ function onDown(e) {
 function onMove(e) {
   if (!drag) return; const { h, b } = drag;
   const dy = drag.y0 - e.clientY, dx = e.clientX - drag.x0;
-  if (Math.abs(dy) + Math.abs(dx) > 6) drag.moved = true;
+  if (Math.abs(dy) + Math.abs(dx) > 6) { drag.moved = true; clearTimeout(drag.lp); }
+  if (drag.defer) return;
   const span = h.type === 'slider' ? 110 : h.type === 'lever' ? 140 : 150;
   const steps = h.steps > 1 ? h.steps : 0;
-  let t = (steps ? drag.v0 / (steps - 1) : drag.v0) + (dy + dx * 0.4) / span;
+  // Dials lie on the panel and turn clockwise with a rightward drag; sliders and levers push away with an upward drag.
+  const dial = h.type === 'knob' || h.type === 'rotary';
+  let t = (steps ? drag.v0 / (steps - 1) : drag.v0) + (dial ? dx + dy * 0.15 : dy + dx * 0.15) / (dial ? 170 : span);
   t = clamp(t, 0, 1);
   let v = steps ? Math.round(t * (steps - 1)) : t;
   if (h.name === 'ctl_lever_execute') { SC.setCtl(h.role, h.name, t); if (t >= 0.9) { drag = null; b.set(1); setTimeout(() => SC.setCtl('commander', 'ctl_lever_execute', 0), 400); } return; }
   if (v !== drag.last) { drag.last = v; b.set(v); SC.setCtl(h.role, h.name, v); sfx(h.type === 'slider' ? 'slide' : h.type === 'lever' ? 'slide' : 'knob'); tip(b, v, e); SES.dirty++; }
 }
-function onUp() {
-  if (!drag) return; const { h, b } = drag;
+function pressNow(h, b, e) {
+  const cur = b.get();
+  if (h.type === 'toggle' || h.type === 'cover') { const nv = cur ? 0 : 1; b.set(nv); SC.setCtl(h.role, h.name, nv); sfx('toggle'); tip(b, nv, e); }
+  else { b.set(1); sfx('button'); const c = SC.S.ctl[h.role][h.name]; c.v = 1; setTimeout(() => { c.v = 0; }, 160); tip(b, b.get(), e); }
+  SES.dirty++;
+}
+function onUp(e) {
+  if (!drag) return; const { h, b } = drag; clearTimeout(drag.lp);
+  if (drag.defer) { const d = drag; drag = null; if (!d.long && !d.moved) pressNow(h, b, e); return; }
+  if (drag.long && !drag.moved) { drag = null; return; }
   if (!drag.moved && h.type === 'rotary') { const v = (b.get() + 1) % h.steps; b.set(v); SC.setCtl(h.role, h.name, v); sfx('knob'); }
   if (h.name === 'ctl_lever_execute') SC.setCtl('commander', 'ctl_lever_execute', 0);
-  drag = null; hideTip(); SES.dirty++;
+  drag = null; clearTimeout(tipT); tipT = setTimeout(hideTip, 900); SES.dirty++;
 }
 let tipEl, tipT;
-function tip(b, v, e) { tipEl = tipEl || document.getElementById('tip'); tipEl.textContent = b.fmt ? b.fmt(v) : `${b.label}: ${typeof v === 'number' && v % 1 ? Math.round(v * 100) : v === 1 && b.label.match(/^(Evasive|Jammer|Arm|Overload|READY|Spend|Jump spool)/) ? 'ON' : v === 0 && b.label.match(/^(Evasive|Jammer|Arm|Overload|READY|Spend|Jump spool)/) ? 'OFF' : v}`; tipEl.style.left = clamp(e.clientX, 60, innerWidth - 60) + 'px'; tipEl.style.top = Math.max(10, e.clientY - 70) + 'px'; tipEl.style.opacity = 1; clearTimeout(tipT); tipT = setTimeout(hideTip, 1400); }
-function hideTip() { if (tipEl) tipEl.style.opacity = 0; }
+const ONOFF = /^(Evasive|Jammer|Arm|Overload|READY|Spend|Jump spool)/;
+function valText(b, v) { if (b.fmt) { const o = b.fmt(v), w = b.label.toLowerCase().split(' ')[0]; return o.toLowerCase().includes(w) ? o : b.label + ': ' + o; } return `${b.label}: ${typeof v === 'number' && v % 1 ? Math.round(v * 100) : v === 1 && ONOFF.test(b.label) ? 'ON' : v === 0 && ONOFF.test(b.label) ? 'OFF' : v}`; }
+function placeTip(x, y) { tipEl.style.left = clamp(x, 120, innerWidth - 120) + 'px'; tipEl.style.top = Math.max(10, y - 30 - tipEl.offsetHeight) + 'px'; tipEl.style.opacity = 1; }
+function tip(b, v, e, help, stay) {
+  tipEl = tipEl || document.getElementById('tip');
+  const own = drag ? drag.h.role : SES.local, other = own !== SES.local ? ` <i>(${ROLE_NAME[own]})</i>` : '';
+  tipEl.innerHTML = `<b>${esc(valText(b, v))}</b>${other}${help ? `<br><span>${esc(help)}</span>` : ''}`; tipEl.classList.toggle('wide', !!help);
+  placeTip(e.clientX, e.clientY); clearTimeout(tipT); if (!stay) tipT = setTimeout(hideTip, help ? 4000 : 1400);
+}
+function hideTip() { if (tipEl) tipEl.style.opacity = 0; hoverKey = ''; }
+// Hover (mouse) shows what a control does; on touch a long press does the same.
+let hoverKey = '', hoverAt = 0;
+function onHover(e) {
+  if (drag || e.pointerType === 'touch' || !SES.G || !SES.G.run || !SES.inGame) return;
+  const now = performance.now(); if (now - hoverAt < 60) return; hoverAt = now;
+  const h = SC.pick(e.clientX, e.clientY), cv = document.getElementById('gl');
+  if (!h) { if (hoverKey) hideTip(); cv.style.cursor = ''; return; }
+  if (h.kind === 'screen') { cv.style.cursor = 'pointer'; if (h.which === 'main' && !SC.S.scope) { const k = 'scr' + h.role; if (hoverKey !== k) { hoverKey = k; tipEl = tipEl || document.getElementById('tip'); tipEl.innerHTML = '<b>Station screen</b><br><span>Click to lean in, then click on it to plot, target, or pick.</span>'; tipEl.classList.add('wide'); placeTip(e.clientX, e.clientY); clearTimeout(tipT); } } else if (hoverKey) hideTip(); return; }
+  const b = BIND[h.role] && BIND[h.role][h.name]; if (!b) { cv.style.cursor = ''; return; }
+  cv.style.cursor = h.type === 'knob' || h.type === 'rotary' ? 'ew-resize' : h.type === 'slider' || h.type === 'lever' ? 'ns-resize' : 'pointer';
+  const k = h.role + h.name + JSON.stringify(b.get());
+  if (k !== hoverKey) { hoverKey = k; tip(b, b.get(), e, ctlHelp(h.name), true); } else placeTip(e.clientX, e.clientY);
+}
 
 function screenTap(h) {
   const run = SES.G.run, role = h.role, W = h.which === 'main' ? 240 : 128, H = h.which === 'main' ? 160 : 96;
@@ -168,7 +250,7 @@ function screenTap(h) {
     const me = run.combat.ships[0]; const hex = screenToHex(px, py, me);
     const foe = run.combat.ships.find(e => e.side === 'e' && !e.dead && !e.fled && e.q === hex.q && e.r === hex.r);
     if (role === 'helm') { if (hdist(hex, { q: 0, r: 0 }) > 6) return toast('Edge of the engagement. Plot inside, or spool the jump drive.'); plan('helm', 'dest', { q: hex.q, r: hex.r }); sfx('knob'); return; }
-    if (role === 'tactical' && foe) { if (P().tactical.target === foe.id) { const order = [null, 'engines', 'weapons', 'shields', 'reactor', 'bridge']; const i = order.indexOf(P().tactical.comp); plan('tactical', 'comp', order[(i + 1) % order.length]); } else { plan('tactical', 'target', foe.id); plan('tactical', 'comp', null); } sfx('knob'); return; }
+    if (role === 'tactical' && foe) { if (P().tactical.target === foe.id) { const order = [null, 'engines', 'weapons', 'radiators', 'reactor', 'bridge']; const i = order.indexOf(P().tactical.comp); plan('tactical', 'comp', order[(i + 1) % order.length]); } else { plan('tactical', 'target', foe.id); plan('tactical', 'comp', null); } sfx('knob'); return; }
     if (role === 'science' && foe) { plan('science', 'target', foe.id); sfx('knob'); return; }
     if (role === 'engineer') { const k = schematicHit(px, py); if (k) { plan('engineer', 'repair', P().engineer.repair === k ? null : k); sfx('knob'); } return; }
   }
@@ -176,6 +258,9 @@ function screenTap(h) {
     const n = chartHit({ run }, px, py); if (n && run.mode === 'map') { if (!neighbors(run, run.map.cur).includes(n.id)) return toast('Not a direct jump from here.'); dispatch({ type: 'plot', node: n.id }); sfx('knob'); }
     return;
   }
+  const est = run.mode === 'enc' && encStage(run);
+  if (role === 'comms' && est && est.glyph && run.enc.gl) { const hh = padHit(px, py); if (!hh) return; const r = (P().comms.reply || []).slice(); if (hh.back) r.pop(); else { if (r.length >= 3) r.length = 0; r.push(hh.g); plan('comms', 'freq', (hh.g + 0.5) / 12); } plan('comms', 'reply', r); sfx('knob'); return; }
+  if (role === 'science' && est && est.deduce && run.enc.pz) { const n = (est.deduce.items || []).length || 4, hh = benchHit(px, py, n); if (!hh) return; if (hh.mode != null) plan('science', 'mode', hh.mode); else plan('science', 'sweep', (hh.row + 0.5) / n); sfx('knob'); return; }
   if (role === 'engineer') { const k = schematicHit(px, py); if (k) plan('engineer', 'repair', P().engineer.repair === k ? null : k); }
 }
 
@@ -207,6 +292,7 @@ function playEvents(evs) {
 function runAnimQueue(now) {
   const A = SES.anim;
   while (A.q.length && A.q[0].at <= now) { const { e } = A.q.shift(); fire(e, now); }
+  for (const id in A.proj) { const s = A.proj[id]; if (s.tw) { const k = clamp((now - s.tw.t0) / 800, 0, 1); s.q = s.tw.q0 + (s.tw.q1 - s.tw.q0) * k; s.r = s.tw.r0 + (s.tw.r1 - s.tw.r0) * k; if (k >= 1) s.tw = null; } }
   for (const id in A.ships) { const s = A.ships[id]; if (s.tw) { const k = clamp((now - s.tw.t0) / 700, 0, 1); const e = k * k * (3 - 2 * k); s.q = s.tw.q0 + (s.tw.q1 - s.tw.q0) * e; s.r = s.tw.r0 + (s.tw.r1 - s.tw.r0) * e; s.turn = s.tw.turn * (1 - e); if (k >= 1) { s.tw = null; s.turn = 0; } } }
 }
 function fire(e, now) {
@@ -214,7 +300,10 @@ function fire(e, now) {
   switch (e.k) {
     case 'move': { const s = A.ships[e.id]; if (!s) break; let d = 0; if (s.facing !== e.f) { const ang = f => [0, -1, -2, 3, 2, 1][f] * Math.PI / 3; d = ang(s.facing) - ang(e.f); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; d = -d; } s.tw = { t0: now, q0: s.q, r0: s.r, q1: e.q, r1: e.r, turn: 0 }; s.facing = e.f; s.turn = 0; break; }
     case 'fire': { const kind = WEAPONS[e.w].snd; const from = SC.shipWorld(e.from), to = SC.shipWorld(e.to); SC.tracer(from, to, e.from === 'p' ? '#ffd080' : '#ff6050', e.hit, kind); if (e.from === 'p') sfx(kind); else sfx(e.hit ? 'incoming' : kind === 'lance' ? 'lance' : 'shot', 0); break; }
-    case 'hit': if (e.id === 'p') { SC.S.shake = Math.min(2, 0.5 + e.dmg * 0.25); if (e.dmg > 0) sfx(e.dmg > 4 ? 'hullhitbig' : 'hullhit'); else ticker('Shields took it.'); } else { const p = SC.shipWorld(e.id); SC.burst(p, 3 + e.dmg * 0.6, e.dmg ? '#ffa040' : '#60a0ff'); } break;
+    case 'hit': if (e.id === 'p') { SC.S.shake = Math.min(2, 0.5 + e.dmg * 0.25); if (e.dmg > 0) sfx(e.dmg > 4 ? 'hullhitbig' : 'hullhit'); else ticker('All heat, no breach.'); } else { const p = SC.shipWorld(e.id); SC.burst(p, 3 + e.dmg * 0.6, e.dmg ? '#ffa040' : '#60a0ff'); } break;
+    case 'proj': { const P0 = (run.combat && run.combat.proj || []).find(p => p.id === e.id) || {}; A.proj[e.id] = { ...P0, id: e.id, q: e.q, r: e.r, w: e.w, side: e.side, aim: { q: e.aq, r: e.ar }, tw: null }; sfx(WEAPONS[e.w].homing ? 'torp' : WEAPONS[e.w].snd, e.side === 'p' ? 1 : 0); if (e.side !== 'p') ticker(`Incoming ${WEAPONS[e.w].name}! Get off the marked hex.`); break; }
+    case 'pmove': { const p = A.proj[e.id]; if (p) p.tw = { t0: now, q0: p.q, r0: p.r, q1: e.q, r1: e.r }; break; }
+    case 'pgone': { const p = A.proj[e.id]; if (p) { const w = SC.projWorld(e.id); if (w) SC.burst(w, e.hit ? 10 : 3, e.hit ? '#ffb050' : '#8090a0'); delete A.proj[e.id]; } if (e.shot) sfx('fan'); else if (e.hit) { if (e.to === 'p') { SC.S.shake = 2; sfx('hullhitbig'); } else sfx('boomfar'); } break; }
     case 'boom': if (e.id === 'p') { SC.S.shake = 3; sfx('boom'); } else { SC.burst(SC.shipWorld(e.id), e.big ? 30 : 18, '#ffb050'); sfx(e.big ? 'boom' : 'boomfar'); } break;
     case 'comp': ticker((e.id === 'p' ? 'Our ' : 'Their ') + e.comp + ' hit!'); break;
     case 'crack': sfx('crack'); SC.S.shake = 1.5; ticker('Canister cracked in the hold!'); break;
@@ -306,7 +395,7 @@ function syncControls() {
   const sh = run.ship;
   ROLES.forEach((r, i) => { SC.setLamp('commander', 'lmp_station_' + (i + 1), run.ready[r] ? '#60ff60' : humans().has(r) ? '#ffa020' : '#404860'); SC.setLamp(r, 'lmp_ready', run.ready[r] ? '#60ff60' : null); });
   SC.setBar('commander', 'bar_resolve', sh.resolve / sh.resolveMax);
-  SC.setNeedle('engineer', 'ndl_heat', sh.heat / 12);
+  SC.setNeedle('engineer', 'ndl_heat', Math.min(1, sh.heat / (sh.heatCap || 14)));
   const pl = run.plans;
   for (let i = 0; i < 5; i++) SC.setLamp('engineer', 'lmp_overload_' + (i + 1), pl.engineer.overload[i] ? '#ff4020' : null);
   for (let i = 0; i < 4; i++) SC.setLamp('tactical', 'lmp_arm_' + (i + 1), !sh.weapons[i] ? null : pl.tactical.w[i].armed ? '#ff4020' : '#402010');
@@ -330,13 +419,16 @@ function loop(t) {
     SC.setSpace({ scene, sector: run.depth });
     const me = run.combat ? SES.anim.ships.p || run.combat.ships[0] : { q: 0, r: 0, facing: 2 };
     const ships = [];
+    const A = SES.anim, anim = A.until > t;
+    if (run.combat && !anim) { A.proj = {}; for (const p of run.combat.proj || []) if (!p.done) A.proj[p.id] = { ...p, aim: { ...p.aim } }; }
+    const projs = run.combat ? Object.values(A.proj || {}).map(p => ({ id: p.id, slot: WEAPONS[p.w].homing ? 'proj_torpedo' : 'proj_slug', size: 0.5, q: p.q, r: p.r, ang: Math.atan2(hxy(p.aim.q, p.aim.r).y - hxy(p.q, p.r).y, hxy(p.aim.q, p.aim.r).x - hxy(p.q, p.r).x), proj: 1 })) : [];
     if (run.combat) for (const s of run.combat.ships) if (s.side === 'e') { const a = SES.anim.ships[s.id] || s; ships.push({ id: s.id, slot: HULLS[s.hk].slot, size: HULLS[s.hk].size, q: a.q, r: a.r, facing: a.facing, turn: a.turn, dead: s.dead && SES.anim.until < t, fled: s.fled && SES.anim.until < t }); }
     else if (run.mode === 'enc' && run.enc) { const E = ENC[run.enc.id]; (E.ships || []).forEach((k, i) => ships.push({ id: 'v' + i, slot: HULLS[k].slot, size: HULLS[k].size, q: (i - (E.ships.length - 1) / 2) * 2, r: -4, facing: 5 })); }
-    SC.setShips(ships, me);
+    SC.setShips(ships.concat(projs), me);
     SC.S.alert = run.mode === 'combat' ? 1 : 0;
     A.intensity = run.mode === 'combat' ? 1 : 0;
     SC.setCrew(crewMap());
-    const V = { run, G, t, humans: humans(), ships: SES.anim.ships, animating: SES.anim.until > t, rolls: SES.rolls, rollLog: SES.rollLog, crew: crewMap() };
+    const V = { run, G, t, humans: humans(), ships: SES.anim.ships, proj: SES.anim.proj || {}, animating: SES.anim.until > t, rolls: SES.rolls, rollLog: SES.rollLog, crew: crewMap() };
     drawScreens(V, SC.S, SES.local);
     if (SES.dirty !== lastHud && t - lastHud > 120 || t - lastHud > 1000) { lastHud = t; renderHUD(); }
     pushState();
@@ -346,7 +438,7 @@ function loop(t) {
 
 // ---------------- boot ----------------
 export function startGameView() {
-  SES.inGame = true; SES.lastSeq = -1; SES.anim = { ships: {}, until: 0, q: [] };
+  SES.inGame = true; SES.lastSeq = -1; SES.anim = { ships: {}, proj: {}, until: 0, q: [] };
   SC.setStation(SES.local, true); showMenu(false); aiPlan(SES.G, humans()); SES.dirty++; unlock(); music(true);
 }
 export function newSoloRun() {
@@ -366,7 +458,7 @@ function boot() {
   SC.setStation('commander', true);
   addEventListener('resize', () => { SC.resize(); SES.dirty++; });
   cv.addEventListener('pointerdown', onDown, { passive: false });
-  addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
+  addEventListener('pointermove', onMove); addEventListener('pointermove', onHover); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
   ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => unlock(), { passive: true }));
   initUI();
   artAll().then(async all => { for (const k in all) try { await SC.loadArt(k, all[k]); } catch (e) { } });

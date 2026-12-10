@@ -1,6 +1,6 @@
 # Dustwake: Asset Spec for Bryn (3D)
 
-From Ben and Claude. Version 2.3, 2026-12-10. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today. 2.3 makes the code placeholders your starting primitives: it fixes the Blender axis note (front is -Y, not +Y), names control axes in Blender terms with fixed motion directions (3.1), adds the reference desk layout and the starter `.glb` files (3.6), and turns the panels to slope toward the operator.
+From Ben and Claude. Version 2.4, 2026-12-10. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today. 2.3 makes the code placeholders your starting primitives: it fixes the Blender axis note (front is -Y, not +Y), names control axes in Blender terms with fixed motion directions (3.1), adds the reference desk layout and the starter `.glb` files (3.6), and turns the panels to slope toward the operator. **2.4 (pass 2)**: no shields in this setting any more. Ships shed heat through **radiators**, so `ctl_slider_shields` is now `ctl_slider_radiators`, `ctl_knob_shields` is now `ctl_knob_vanes` (radiator vane facing) and `cmp_shields` is now `cmp_radiators`. The placeholders are now detailed reference models (desk personalities, bridge room, chair, eight ships with radiator panels, torpedoes, seven new set pieces, four dice cups), all exported as starter files. New slots are in section 10.
 We're following your lead: the game is **real-time 3D** (Three.js in the browser). Your crunchy look comes from rendering the scene at a low resolution and scaling it up with hard pixels, plus nearest-filtered low-res textures, exactly like your chair renders. You make models; the game lights, renders and animates them.
 
 **Short version:** please start with **Tier 0** (section 6). That's the bridge room, the Commander, Helm and Engineer desks with their controls, the control kit, the player ship, one enemy, and a sky. With those, the game looks like itself.
@@ -57,7 +57,7 @@ The game looks for nodes (objects) by name prefix. Anything else in your file is
 | `seat_` | Empty: where a crew character sits | |
 | `hp_` | Empty on ships: weapon hardpoint / muzzle | Projectiles spawn here |
 | `eng_` | Empty on ships: engine exhaust | Engine glow and trails |
-| `cmp_` | Empty on ships: component location (`cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_shields`, `cmp_sensors`, `cmp_bridge`, `cmp_life`, `cmp_cargo`) | Damage effects and targeting markers |
+| `cmp_` | Empty on ships: component location (`cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_radiators`, `cmp_sensors`, `cmp_bridge`, `cmp_life`, `cmp_cargo`) | Damage effects and targeting markers |
 | `dmg_` | Mesh on ships: damage details (holes, scorch) | Hidden until that ship is damaged |
 | `face_1` ... `face_20` | Empties on the d20 at each face center, pointing out | Game lands the die showing the rolled number |
 | `dice_spot`, `dice_land` | Empties on every desk: where the dice cup sits, and where the d20 lands after hopping out (5 to 10 cm away, on a flat spot) | Places the cup and plays the roll |
@@ -110,7 +110,7 @@ So that portrait works, **keep every `ctl_` and `scr_main` inside a central zone
 - Model the CRT housing around them as normal geometry.
 
 ### 3.6 Reference desk layout and starter files
-The code placeholders are meant as your primitives: same names, pivots, custom properties and proportions the game expects. **Starter files**: `art/placeholders/` in the repo (also in the project folder): `desk_commander.glb` ... `desk_science.glb`, `bridge.glb`, `prop_dicecup_1.glb` and the seven `ship_*.glb`. Import one with File > Import > glTF 2.0 and model over it; every `ctl_`, `lmp_`, `scr_`, `cam_` and empty is already named and placed, with its custom properties set. Change shapes and styling freely; keep the names, the hinge/pivot points and the directions in 3.1.
+The code placeholders are meant as your primitives: same names, pivots, custom properties and proportions the game expects. **Starter files**: `art/placeholders/` in the repo (also in the project folder): `desk_commander.glb` ... `desk_science.glb`, `bridge.glb`, `chair_1.glb`, `prop_dicecup_1.glb` ... `_4`, `prop_mug.glb`, `canister_frostcage.glb`, the eight `ship_*.glb` (with `ship_hauler`), `proj_torpedo.glb`, `proj_slug.glb` and the seven new `setpiece_*.glb`. Import one with File > Import > glTF 2.0 and model over it; every `ctl_`, `lmp_`, `scr_`, `cam_` and empty is already named and placed, with its custom properties set. Change shapes and styling freely; keep the names, the hinge/pivot points and the directions in 3.1.
 
 Desk proportions the cameras are framed for (metres, Blender axes, origin on the floor at the desk's centre):
 
@@ -139,10 +139,10 @@ Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; la
 `ctl_lever_throttle` (5 steps), `ctl_knob_rudder`, `ctl_toggle_evasive`, `ctl_cover_jump` + `ctl_toggle_jumpspool`, `ctl_button_jump` (big), `lmp_jump`, `scr_main` (hex plotter), `scr_aux`.
 
 **`desk_engineer.glb`**
-`ctl_knob_reactor` (big), `ctl_slider_engines`, `ctl_slider_weapons`, `ctl_slider_shields`, `ctl_slider_sensors`, `ctl_slider_life` (5 parallel sliders = the power bus), `ndl_heat` (round gauge), `ctl_button_purge` (big red), `ctl_toggle_overload_1` ... `_5` (guarded switches, one above each slider), `lmp_overload_1` ... `_5`, `scr_main` (ship damage schematic), `scr_aux`.
+`ctl_knob_reactor` (big), `ctl_slider_engines`, `ctl_slider_weapons`, `ctl_slider_radiators`, `ctl_slider_sensors`, `ctl_slider_life` (5 parallel sliders = the power bus), `ndl_heat` (round gauge), `ctl_button_purge` (big red), `ctl_toggle_overload_1` ... `_5` (guarded switches, one above each slider), `lmp_overload_1` ... `_5`, `scr_main` (ship damage schematic), `scr_aux`.
 
 **`desk_tactical.glb`**
-`ctl_toggle_arm_1` ... `_4`, `ctl_rotary_tick_1` ... `_4` (4 steps each: which tick that weapon fires), `lmp_arm_1` ... `_4`, `ctl_knob_shields` (shield facing, 4 steps), `scr_main` (targeting grid), `scr_aux` (target schematic).
+`ctl_toggle_arm_1` ... `_4`, `ctl_rotary_tick_1` ... `_4` (4 steps each: which tick that weapon fires), `lmp_arm_1` ... `_4`, `ctl_knob_vanes` (radiator vane facing, 4 steps: fore, starboard, aft, port; energy hits on that face add half heat), `scr_main` (targeting grid), `scr_aux` (target schematic).
 
 **`desk_comms.glb`**
 `ctl_knob_freq` (big, smooth, range 720 for fine tuning), `ctl_rotary_band` (4 steps), `ctl_button_hail`, `ctl_button_respond`, `ctl_button_broadcast`, `ctl_toggle_jam`, `lmp_signal`, `scr_main` (oscilloscope / glyph pad), `scr_aux`. Prop idea: a headset on a hook.
@@ -153,6 +153,8 @@ Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; la
 **Every desk** also needs the `dice_spot` and `dice_land` empties for its dice cup (section 5.7), and a `seat_operator` empty on the floor where the operator's chair goes (the game seats the crew character there, facing the desk).
 
 Each desk should feel like its owner: Commander raised and central; Engineer crowded with gauges and pipe junctions; Science with instrument racks; Comms with a patch bay; Tactical armored and red-trimmed; Helm with a wide flat plotting surface.
+
+What the placeholder desks now show (pass 2), as a starting point: every desk has a cabinet with two doors and brass pulls, side louvres, a kick plate, a padded leading edge, a brass nameplate with the station colour block (no text), a CRT hood over the screens with a station-colour strip, a visor over the main screen, a cable bundle down the back and a green-shaded desk lamp on the riser's left shoulder. Commander: brass trim, low side wings, a voice pipe on the right kept below the sightline, the ship's log on the left wing, the outfit's colours on the hood. Helm: chart-table wings on both sides with a gridded chart and dividers, a brass gyro-compass. Engineer: a header pipe framing the desk with red valve wheels, three small dials on the hood, a pressure tank on the right, spare fuses on the floor. Tactical: bolted armour slabs, a red and black hazard edge, a gunsight ring on the hood, an ammo crate. Comms: a patch bay with three cords on the left, a headset on a hook, a speaker grille, a whip antenna with a red tip lamp. Science: an instrument rack on the right with lit readouts and a sensor mast, a frost-cage sample jar, specimen bottles. Keep anything tall below the hood line or at the desk's flanks: the cameras look over the panel to the window.
 
 ## 5. Asset list
 
@@ -185,7 +187,7 @@ Ships seen up close fill the window, so silhouettes should read from any angle. 
 | `station_post.glb` | Frontier trading post (the "saloon in space"), up to 5k tris, docking lights as `lmp_`. |
 
 ### 5.5 Encounter set pieces
-`setpiece_mote_choir.glb` (glittering microbe swarm; give it a core mesh plus a cluster of small chunk meshes the game animates, or a looping animation `idle`), `setpiece_derelict.glb` (dead ship, hull open), `setpiece_rift.glb`, `setpiece_beacon.glb` (alien buoy), `setpiece_wreck_field.glb`, `setpiece_leviathan.glb` (space animal; animations `idle`, `attack`).
+`setpiece_mote_choir.glb` (glittering microbe swarm; give it a core mesh plus a cluster of small chunk meshes the game animates, or a looping animation `idle`), `setpiece_derelict.glb` (dead ship, hull open), `setpiece_rift.glb`, `setpiece_beacon.glb` (alien buoy), `setpiece_wreck_field.glb`, `setpiece_leviathan.glb` (space animal, the "loomers"; animations `idle`, `attack`), `setpiece_card_barge.glb`, `setpiece_rock_lane.glb`, `setpiece_remnant_vault.glb`, `setpiece_pirate_radio.glb`, `setpiece_convoy.glb` (see section 10).
 Animation clip names the game looks for: `idle`, `open`, `attack`, `hurt`, `die`. Any others are listed in the Art Lab and can be wired up later.
 
 ### 5.6 Crew
@@ -205,7 +207,7 @@ Animation clip names the game looks for: `idle`, `open`, `attack`, `hurt`, `die`
 Other props: `prop_mug.glb`, `prop_lamp.glb` (desk lamp with emissive bulb, the key light), `prop_clutter_<n>.glb` (notebook, pen, tools, ashtray-type junk). Small and cheap, these sell the lived-in feel.
 
 ### 5.8 Effects
-Most effects (beams, tracers, sparks, shield ripples, engine glow) are made by the game. Optional textures that help: `fx_explosion.png` (4x4 flipbook atlas, 256x256), `fx_smoke.png` (2x2 atlas, 64x64), `fx_spark.png` (16x16).
+Most effects (beams, tracers, sparks, heat shimmer, engine glow) are made by the game. Optional textures that help: `fx_explosion.png` (4x4 flipbook atlas, 256x256), `fx_smoke.png` (2x2 atlas, 64x64), `fx_spark.png` (16x16).
 
 ### 5.10 Frost-cage gold rush (setting additions)
 The game is set in a nebula during a gold rush for **frost-cage**, a fragile glassy crystal mined from cold gas clouds. These assets come from that.
@@ -278,7 +280,7 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 | `desk_tactical.glb` | live | Section 4 list plus the common empties. |
 | `desk_comms.glb` | live | Section 4 list plus the common empties. |
 | `desk_science.glb` | live | Section 4 list plus the common empties. |
-| `ship_raider.glb`, `ship_lancer.glb`, `ship_warden.glb`, `ship_frigate.glb`, `ship_yacht.glb`, `ship_miner.glb`, `ship_tug.glb` | live | Nose toward -Y in Blender, as in section 2. `hp_1`... (muzzles), `eng_1`... (exhaust), `cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_shields`, `cmp_bridge`. The Art Lab lists missing ones. The game scales ships up for readability, so model at real size. |
+| `ship_raider.glb`, `ship_lancer.glb`, `ship_warden.glb`, `ship_frigate.glb`, `ship_yacht.glb`, `ship_miner.glb`, `ship_tug.glb` | live | Nose toward -Y in Blender, as in section 2. `hp_1`... (muzzles), `eng_1`... (exhaust), `cmp_reactor`, `cmp_engines`, `cmp_weapons`, `cmp_radiators`, `cmp_bridge`. Give every ship visible **radiator panels** (fins or vanes with a hot edge): heat is how ships take punishment here, and players read a ship's heat from them. The Art Lab lists missing ones. The game scales ships up for readability, so model at real size. |
 | `station_post.glb` | live | Trading post set piece. `lmp_` docking lights optional. |
 | `rig_refinery.glb` | live | Baron's refinery rig (also a port). |
 | `settlement_hab.glb` | live | Settlement habitat rings. |
@@ -291,12 +293,22 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 | `setpiece_canister_drift.glb` | live (new) | A broken tow string of frost-cage canisters tumbling loose. |
 | `setpiece_ion_squall.glb` | live (new) | Violet lightning in the haze (could be a few emissive bolt meshes; the game spins it slowly). |
 | `setpiece_frost_cloud.glb` | live (new) | A rich frost-cage cloud you can mine: glassy crystal clusters plus haze. |
+| `setpiece_card_barge.glb` | live (pass 2) | A floating gambling barge: flat hull, a lit dome saloon, strings of lamps. |
+| `setpiece_rock_lane.glb` | live (pass 2) | A lane of tumbling rocks (ice herds and ambushes). |
+| `setpiece_remnant_vault.glb` | live (pass 2) | The Remnant, an alien relic: dark monoliths in a ring with cold glyph light. Its glyphs are the ones on Comms' pad. |
+| `setpiece_leviathan.glb` | live (pass 2) | A loomer: a great drifting space animal, segmented, with fins and glowing spots. `idle` clip welcome. |
+| `setpiece_pirate_radio.glb` | live (pass 2) | A pirate radio mast on a rock: lattice tower, dishes, a red tip lamp. |
+| `setpiece_convoy.glb` | live (pass 2) | Two convoy tugs with canister strings, seen at a distance. |
+| `setpiece_wreck_field.glb` | live (pass 2) | Torn hull sections, spars and loose frost-cage canisters. |
+| `proj_torpedo.glb`, `proj_slug.glb` | live (pass 2) | Kinetic rounds in flight, nose toward -Y, about 1.5 m and 0.6 m. Torpedoes chase their target and can be dodged or shot down; slugs fly straight. The game adds the exhaust glow. |
+| `ship_hauler.glb` | starter only | The crew's own ship (seen in the Art Lab for now). Placeholder exported with `hp_`, `eng_`, `cmp_` (incl. `cmp_cargo`) and `attach_coil`. |
+| `canister_frostcage.glb`, `prop_mug.glb` | live (placeholder used in the bridge and on desks) | Canister with an `lmp_core` window. |
 | `crew_human.glb`, `crew_vesk.glb`, `crew_orrin.glb`, `crew_saelith.glb` | live (static) | Seated character, origin on the floor under the seat. The game places one at each crewed desk. Clips are not played yet (later). The four species: **Human**; **Vesk** (tall, grey-blue, cold-adapted, a ridge crest on the head); **Orrin** (small, yellow-ochre, quick hands); **Saelith** (green-teal, fin-like frills at the sides of the head). Shapes are yours to invent. |
 | `chair_1.glb` | live | Your chair. Placed at every crewed desk with the character. |
 | `prop_dicecup_1.glb` ... `prop_dicecup_4.glb` | live | Cup styles, spread across the six desks in order. |
 | `prop_d20.glb` | live | The d20 that hops out. `face_1`...`face_20` are read later; today the die tumbles and lands at random. |
-| `canister_frostcage.glb`, `crystal_frostcage.glb`, `module_coil.glb`, `ship_*` 5.10 extras, `planet_*`, `asteroid_*`, `sky_*.png`, `nebula_cloud.png`, `fx_*.png`, `prop_mug`, `prop_lamp`, `prop_clutter_*`, `crew_parts.glb`, `setpiece_rift`, `setpiece_wreck_field`, `setpiece_leviathan`, UI frames, insignia, logo | later | As specced above. The space scene uses code-drawn planets, stars and haze for now. |
+| `crystal_frostcage.glb`, `module_coil.glb`, `planet_*`, `asteroid_*`, `sky_*.png`, `nebula_cloud.png`, `fx_*.png`, `prop_lamp`, `prop_clutter_*`, `crew_parts.glb`, `setpiece_rift`, UI frames, insignia, logo | later | As specced above. The space scene uses code-drawn planets, stars and haze for now. |
 
-**Placeholder look today**: boxes and cylinders in brown and brass with station-coloured trim, glowing CRT screens, chunky knobs and levers, on a panel sloped toward the operator. Start from the files in `art/placeholders/` (section 3.6). Your desks only need to match the node names and motion directions; layout and style are yours, as long as controls stay inside the 0.9 m central zone so portrait phones can see them.
+**Placeholder look today** (pass 2): detailed low-poly reference models built from boxes, cylinders and pipes in brown, brass and iron with station-coloured trim, glowing CRT screens under hoods, chunky knobs and levers on a panel sloped toward the operator, and each desk dressed for its station (section 4). Budgets they use: desks 2,100 to 3,800 triangles, the bridge room about 4,400, ships 300 to 1,500. The game merges their static parts into one mesh per material at load, so you can model freely in separate objects. Start from the files in `art/placeholders/` (section 3.6). Your desks only need to match the node names and motion directions; layout and style are yours, as long as controls stay inside the 0.9 m central zone so portrait phones can see them.
 
 **Touch areas**: the game builds an invisible, enlarged touch box around each control. If a control has an odd shape, add a simple `hit_<id>` box (for example `hit_lever_execute`) and the game will use that instead.

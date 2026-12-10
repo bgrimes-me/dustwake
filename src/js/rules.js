@@ -107,8 +107,8 @@ export function kill(G, c, why) {
 export function injureRandom(G, why) { const cs = shipCrew(G); if (cs.length) injure(G, rpick(G.run.rng, cs), why); }
 
 // ---- Factions and memory ----
-const ALLY = { company: ['guild'], guild: ['company'], baron: ['raiders'], raiders: ['baron'], settlement: ['cult', 'motes'], cult: ['settlement', 'motes'], motes: ['cult'], military: [] };
-const RIVAL = { company: ['baron'], baron: ['company', 'settlement'], settlement: ['baron'], military: ['raiders'], raiders: ['military', 'settlement'], guild: ['baron'], cult: ['company'], motes: [] };
+const ALLY = { company: ['guild'], guild: ['company'], baron: ['raiders'], raiders: ['baron'], settlement: ['cult', 'motes'], cult: ['settlement', 'motes'], motes: ['cult'], military: [], remnant: [], loomers: ['motes'] };
+const RIVAL = { company: ['baron'], baron: ['company', 'settlement'], settlement: ['baron'], military: ['raiders'], raiders: ['military', 'settlement'], guild: ['baron'], cult: ['company'], motes: [], remnant: [], loomers: [] };
 export function facByRef(run, ref, nodeF) {
   if (ref === 'local') return run.factions[nodeF != null ? nodeF : run.map.nodes[run.map.cur].f];
   return run.factions.find(f => f.kind === ref);

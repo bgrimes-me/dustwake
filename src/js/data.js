@@ -36,34 +36,41 @@ export const TRAITS = {
   rusty: { name: 'Rusty', boon: 0, desc: '-1 to their own station, learns fast (+50% xp)', mods: { own: -1 }, xp: 1.5 },
 };
 
+// Two families (Ben, 12-10). ENERGY weapons hit at light speed and mostly pour HEAT into the target (heat per shot), plus a
+// little hull damage; firing them warms your own ship (self). KINETIC weapons do hull damage but fly at spd hexes per tick:
+// anything that can't reach its aim hex in the tick it fires becomes a projectile in flight that ships can dodge by leaving
+// the aim hex. Torpedoes (homing) re-aim at the start of each turn until their fuel (ttl turns) runs out. Flak shoots down
+// torpedoes that come within 2 hexes.
 export const WEAPONS = {
-  repeater: { name: 'Sixgun Repeater', arc: 'turret', rmin: 1, rmax: 4, dmg: 2, shots: 2, pow: 1, acc: 0, snd: 'shot', cost: 220 },
-  coil: { name: 'Coil Lance', arc: 'fore', rmin: 1, rmax: 6, dmg: 5, shots: 1, pow: 2, acc: 1, snd: 'lance', cost: 420 },
-  flak: { name: 'Buckshot Flak', arc: 'turret', rmin: 0, rmax: 2, dmg: 1, shots: 4, pow: 1, acc: 2, snd: 'fan', cost: 260 },
-  thumper: { name: 'Thumper Torpedo', arc: 'fore', rmin: 2, rmax: 5, dmg: 8, shots: 1, pow: 1, acc: -2, snd: 'torp', cost: 520 },
-  cagecannon: { name: 'Cage Cannon', arc: 'fore', rmin: 1, rmax: 5, dmg: 10, shots: 1, pow: 3, acc: 0, snd: 'lance', cost: 900, depth: 2 },
-  broadside: { name: 'Rimfire Broadside', arc: 'broad', rmin: 1, rmax: 3, dmg: 3, shots: 3, pow: 2, acc: 0, snd: 'fan', cost: 620, depth: 1 },
+  repeater: { name: 'Sixgun Repeater', kind: 'kinetic', arc: 'turret', rmin: 1, rmax: 4, dmg: 2, shots: 2, pow: 1, acc: 0, spd: 3, snd: 'shot', cost: 220 },
+  coil: { name: 'Coil Lance', kind: 'energy', arc: 'fore', rmin: 1, rmax: 6, dmg: 1, heat: 6, shots: 1, pow: 2, acc: 1, self: 2, snd: 'lance', cost: 420 },
+  scorcher: { name: 'Scorch Projector', kind: 'energy', arc: 'turret', rmin: 0, rmax: 3, dmg: 0, heat: 2, shots: 2, pow: 1, acc: 1, self: 1, snd: 'lance', cost: 300 },
+  flak: { name: 'Buckshot Flak', kind: 'kinetic', arc: 'turret', rmin: 0, rmax: 2, dmg: 1, shots: 4, pow: 1, acc: 2, spd: 4, pd: 1, snd: 'fan', cost: 260 },
+  thumper: { name: 'Thumper Torpedo', kind: 'kinetic', arc: 'fore', rmin: 2, rmax: 7, dmg: 9, shots: 1, pow: 1, acc: 2, spd: 1, homing: 1, ttl: 3, snd: 'torp', cost: 520 },
+  cagecannon: { name: 'Cage Cannon', kind: 'kinetic', arc: 'fore', rmin: 1, rmax: 6, dmg: 10, shots: 1, pow: 3, acc: 0, spd: 2, snd: 'torp', cost: 900, depth: 2 },
+  broadside: { name: 'Rimfire Broadside', kind: 'kinetic', arc: 'broad', rmin: 1, rmax: 3, dmg: 3, shots: 3, pow: 2, acc: 0, spd: 3, snd: 'fan', cost: 620, depth: 1 },
+  sunlamp: { name: 'Sunlamp Array', kind: 'energy', arc: 'broad', rmin: 1, rmax: 4, dmg: 1, heat: 4, shots: 2, pow: 3, acc: 0, self: 3, snd: 'lance', cost: 760, depth: 1 },
 };
 
-export const COMPONENTS = ['reactor', 'engines', 'weapons', 'shields', 'sensors', 'bridge', 'life', 'cargo'];
-export const COMP_NAME = { reactor: 'Reactor', engines: 'Engines', weapons: 'Weapons', shields: 'Shields', sensors: 'Sensors', bridge: 'Bridge', life: 'Life support', cargo: 'Cargo bay' };
+export const COMPONENTS = ['reactor', 'engines', 'weapons', 'radiators', 'sensors', 'bridge', 'life', 'cargo'];
+export const COMP_NAME = { reactor: 'Reactor', engines: 'Engines', weapons: 'Weapons', radiators: 'Radiators', sensors: 'Sensors', bridge: 'Bridge', life: 'Life support', cargo: 'Cargo bay' };
 
 // Enemy and neutral hulls. slot = art slot used for the 3D model.
 export const HULLS = {
-  raider: { name: 'Raider skiff', slot: 'ship_raider', hull: 9, sh: 1, speed: 4, def: 10, weapons: ['repeater'], loot: 120, size: 1 },
-  lancer: { name: 'Lancer gunship', slot: 'ship_lancer', hull: 18, sh: 2, speed: 3, def: 9, weapons: ['coil', 'repeater'], loot: 260, size: 1.6 },
-  warden: { name: 'Warden cruiser', slot: 'ship_warden', hull: 34, sh: 4, speed: 2, def: 7, weapons: ['coil', 'repeater', 'flak'], loot: 520, size: 3 },
-  frigate: { name: 'Frigate', slot: 'ship_frigate', hull: 24, sh: 3, speed: 3, def: 9, weapons: ['coil', 'coil'], loot: 380, size: 2 },
-  yacht: { name: 'Armed yacht', slot: 'ship_yacht', hull: 14, sh: 3, speed: 4, def: 10, weapons: ['repeater', 'flak'], loot: 400, size: 1.4 },
-  miner: { name: 'Mining skiff', slot: 'ship_miner', hull: 10, sh: 0, speed: 2, def: 8, weapons: [], loot: 90, size: 1.2 },
-  tug: { name: 'Convoy tug', slot: 'ship_tug', hull: 22, sh: 1, speed: 2, def: 6, weapons: ['repeater'], loot: 300, size: 2.2 },
+  raider: { name: 'Raider skiff', slot: 'ship_raider', hull: 9, cap: 8, vent: 2, speed: 4, def: 10, weapons: ['repeater'], loot: 120, size: 1 },
+  lancer: { name: 'Lancer gunship', slot: 'ship_lancer', hull: 18, cap: 12, vent: 3, speed: 3, def: 9, weapons: ['coil', 'scorcher'], loot: 260, size: 1.6 },
+  warden: { name: 'Warden cruiser', slot: 'ship_warden', hull: 34, cap: 22, vent: 5, speed: 2, def: 7, weapons: ['coil', 'thumper', 'repeater', 'flak'], loot: 520, size: 3 },
+  frigate: { name: 'Frigate', slot: 'ship_frigate', hull: 24, cap: 16, vent: 4, speed: 3, def: 9, weapons: ['coil', 'thumper'], loot: 380, size: 2 },
+  yacht: { name: 'Armed yacht', slot: 'ship_yacht', hull: 14, cap: 10, vent: 3, speed: 4, def: 10, weapons: ['scorcher', 'flak'], loot: 400, size: 1.4 },
+  miner: { name: 'Mining skiff', slot: 'ship_miner', hull: 10, cap: 10, vent: 2, speed: 2, def: 8, weapons: [], loot: 90, size: 1.2 },
+  tug: { name: 'Convoy tug', slot: 'ship_tug', hull: 22, cap: 14, vent: 2, speed: 2, def: 6, weapons: ['repeater'], loot: 300, size: 2.2 },
 };
 
 export const MODULES = {
   plating: { name: 'Riveted plating', desc: '+6 max hull', cost: 300, apply: s => { s.hullMax += 6; s.hull += 6; } },
-  liner: { name: 'Thermal liner', desc: 'Sheds 2 more heat each turn (frost-cage sink)', cost: 450, apply: s => { s.cool += 2; } },
+  liner: { name: 'Thermal liner', desc: '+4 heat capacity (a frost-cage sink in the hull)', cost: 450, apply: s => { s.heatCap += 4; } },
   racks: { name: 'Canister racks', desc: '+3 cargo canisters', cost: 260, apply: s => { s.cargoCap += 3; } },
-  emitter: { name: 'Shield emitter', desc: '+1 shield on every face', cost: 400, apply: s => { s.shBonus += 1; } },
+  emitter: { name: 'Radiator vanes', desc: 'Vents 2 more heat every turn', cost: 400, apply: s => { s.cool += 2; } },
   mast: { name: 'Sensor mast', desc: '+2 to scans, +1 to hit', cost: 350, apply: s => { s.senBonus += 1; } },
   hardpoint: { name: 'Extra hardpoint', desc: 'Mount one more weapon (max 4)', cost: 380, apply: s => { s.hardpoints = Math.min(4, s.hardpoints + 1); } },
   coil2: { name: 'Hot coil', desc: 'Mining yields +50%', cost: 500, apply: s => { s.coilBonus += 0.5; } },
@@ -81,6 +88,8 @@ export const FACTION_KINDS = {
   guild: { label: 'Assayers guild', names: ['Assayers of {P}', 'The {A} Guild of Refiners'], color: '#c0a0e0', hostileHull: 'lancer' },
   cult: { label: 'Cult', names: ['Choir of the {C}', 'Children of the {C}', 'Watchers of the {C}'], color: '#e080b8', hostileHull: 'raider' },
   motes: { label: 'The motes', names: ['the Mote Choir'], color: '#a0e8ff', alien: 1 },
+  remnant: { label: 'The Remnant', names: ['the Caretakers'], color: '#e0d090', alien: 1 },
+  loomers: { label: 'Loomers', names: ['the Loomer herds'], color: '#8aa8ff', alien: 1 },
 };
 export const FNAME = {
   A: ['Halloway', 'Strand', 'Kettering', 'Ardent', 'Morrow', 'Blackwater', 'Tessaly', 'Vantage', 'Oakhurst', 'Pellam'],
@@ -99,6 +108,32 @@ export const STAKES = {
   crate: { name: 'The sealed crate', beats: ['crate1', 'crate2', 'crate3'], start: { scrip: 250 }, cargo: [{ g: 'crate', stab: 100 }] },
   bounty: { name: 'A price on a head', beats: ['bounty1', 'bounty2', 'bounty3'], start: { scrip: 300 } },
   claim: { name: 'The disputed claim', beats: ['claim1', 'claim2', 'claim3'], start: { scrip: 200 } },
+  convoy: { name: 'The lost convoy', beats: ['conv1', 'conv2', 'conv3'], start: { scrip: 220 } },
+  survey: { name: 'The old survey', beats: ['surv1', 'surv2', 'surv3'], start: { scrip: 180 } },
+  pilgrim: { name: 'The quiet passenger', beats: ['pil1', 'pil2', 'pil3'], start: { scrip: 320 } },
+  strike: { name: 'The strike fund', beats: ['str1', 'str2', 'str3'], start: { scrip: 400 } },
+};
+// Endings: [title, epilogue]
+export const ENDINGS = {
+  free: ['Free and clear', 'The note is paid. The ship is yours, every rivet and every rattle.'],
+  favors: ['The frontier\'s debt', 'The people you helped came when it counted. The Baron learned what a reputation is worth.'],
+  seed: ['The seed goes home', 'The crate\'s cold light rejoined the swarm. Somewhere deep in the Reach, something sings your ship\'s name.'],
+  guild: ['Sold to the guild', 'You are rich. The motes will remember what you sold.'],
+  truth: ['The record set straight', 'Every relay in the sector carried the truth. Your crewmate walks free.'],
+  outlaw: ['Outlaws forever', 'You broke the tribunal\'s blockade. There is no going back, and nobody aboard wants to.'],
+  claim: ['Staked and held', 'The court ruled for you. Your claim, your cloud, your fortune.'],
+  claimgun: ['Held by force', 'The claim is yours because nobody can take it from you. For now.'],
+  convoy_truth: ['The manifest', 'The company\'s books went out on every band. Thirty dead haulers got their names back.'],
+  convoy_gun: ['Settled in fire', 'The director\'s cruiser burns at the passage. Nobody will ever prove why. You know.'],
+  convoy_paid: ['Hush money', 'You took the payoff. The convoy stays lost, and your hold stays full.'],
+  survey_public: ['Open ground', 'You filed the old survey on every band. A hundred small ships race for the motherlode, and none of them is a baron\'s.'],
+  survey_sold: ['A baron\'s fortune', 'The Baron paid for the survey in refined cage. You will never haul again unless you want to.'],
+  survey_mined: ['First coil in', 'You mined the motherlode under fire. Your name is on the oldest claim in the Reach.'],
+  pilgrim_home: ['The pilgrim walks', 'The preacher stepped out into the swarm and the swarm sang back. The Choir names a hymn for your ship.'],
+  pilgrim_kept: ['The pilgrim stays', 'The preacher stayed aboard, quiet and grateful. Some arrivals are their own kind of ending.'],
+  strike_won: ['The lockout breaks', 'The blockade lifts. The miners go back to work on their own terms, and they paint your hull number on the rig.'],
+  strike_sold: ['The fund is spent', 'You kept the strike fund. The rigs went quiet in a different way.'],
+  strike_deal: ['A handshake at the passage', 'Company and miners signed on your deck. Both sides grumble. Nobody starves.'],
 };
 
 // Frost-cage grades: base sale price per canister.
@@ -123,6 +158,7 @@ export const NODE_TYPES = {
             att:[[factionRef, n], ...], deed:[factionRef, tag], combat:{ships, f}, injure:1, recruit:1, flag, echo:[encId, delay], mine:1, port:1 }
  factionRef: 'local' | a faction kind ('raiders', 'company', ...)
 */
+import { MORE_ENCOUNTERS } from './encounters.js';
 export const ENCOUNTERS = [
   { id: 'distress_miner', where: ['cloud', 'event'], title: 'Coolant alarm', scene: 'miner', stages: {
     s: { text: 'A mining skiff hangs in the cloud, coil glowing white. Their alarm bleeds onto open channel. Behind it, the cloud is warming.', scan: 'Cloud temperature climbing 3 degrees a minute. About four minutes before it catches. The skiff\'s coil is jammed on.',
@@ -211,7 +247,7 @@ export const ENCOUNTERS = [
       clock: { each: { text: 'Lightning rakes the hull.', res: { hull: -2 }, cargoShock: 10 }, max: 3, final: { text: 'You finally break out, smoking.', res: { hull: -3 } } },
       opts: [
         { st: 'helm', t: 'Thread the calm lane', dc: 13, tags: ['fly'], req: { scan: 1 }, ok: { text: 'You slip through without a scratch.', xp: 2 }, no: { text: 'You lose the lane.', res: { hull: -2 }, go: 's' } },
-        { st: 'engineer', t: 'Push everything to shields and plow through', dc: 11, tags: ['rig'], ok: { text: 'The shields scream but hold.', res: { fuel: -1 }, xp: 1 }, no: { text: 'Shields buckle.', res: { hull: -4 }, cargoShock: 15 } },
+        { st: 'engineer', t: 'Open the radiators and plow through', dc: 11, tags: ['rig'], ok: { text: 'The radiators glow white but hold.', res: { fuel: -1 }, xp: 1 }, no: { text: 'A radiator vane snaps.', res: { hull: -4 }, cargoShock: 15 } },
         { st: 'commander', t: 'Wait it out', ok: { text: 'You drift for a day. The squall passes. Supplies don\'t.', res: { supplies: -2 } } },
       ] } } },
   { id: 'drift_canisters', where: ['cloud', 'event'], title: 'Loose canisters', scene: 'canisters', stages: {
@@ -221,7 +257,7 @@ export const ENCOUNTERS = [
         { st: 'helm', t: 'Scoop as many as you can', dc: 10, tags: ['fly'], req: { space: 1 }, ok: { text: 'You grab what you can.', cargo: [['crude', 3, 45]] }, no: { text: 'A canister pops against the hull.', res: { hull: -4 }, cargo: [['crude', 1, 40]] } },
         { st: 'comms', t: 'Hail the owner and report it', dc: 10, tags: ['talk'], ok: { text: '{company} thanks you, and pays a finder\'s fee.', res: { scrip: 90 }, att: [['company', 15]], deed: ['company', 'honest_finder'] }, no: { text: 'No answer. The canisters drift on.' } },
       ] } } },
-  { id: 'settlement_plea', where: ['hab', 'event'], title: 'Short rations', scene: 'hab', stages: {
+  { id: 'settlement_plea', where: ['hab', 'event'], dock: 1, title: 'Short rations', scene: 'hab', stages: {
     s: { text: 'A patched-together hab blinks its lights at you in slow pulses. "{settlement} to passing ship. We are out of filters. Anything helps."',
       opts: [
         { st: 'commander', t: 'Give them supplies (3)', cost: { supplies: 3 }, ok: { text: 'They send back a jar of something homemade and a crewmember\'s name to remember you by.', att: [['settlement', 25]], deed: ['settlement', 'fed_hab'], resolve: 1 } },
@@ -342,15 +378,75 @@ export const ENCOUNTERS = [
       { st: 'tactical', t: 'Hold the claim with guns', ok: { combat: { ships: ['warden'], f: 'company', boss: 1 }, ending: 'claimgun' } },
     ] } } },
 ];
+ENCOUNTERS.push(...MORE_ENCOUNTERS);
 
+// Contract types. cargo: carries canisters for the job. enc: encounter that plays on arrival at the destination.
 export const CONTRACT_TYPES = {
-  deliver: { label: 'Delivery', desc: 'Carry {n} sealed canisters to {dest}.', pay: 140 },
-  fragile: { label: 'Fragile delivery', desc: 'Carry {n} volatile frost-cage canisters to {dest}. Keep them cold.', pay: 260 },
+  deliver: { label: 'Delivery', desc: 'Carry {n} sealed canisters to {dest}.', pay: 140, cargo: 1 },
+  fragile: { label: 'Fragile delivery', desc: 'Carry {n} volatile frost-cage canisters to {dest}. Keep them cold.', pay: 260, cargo: 1 },
   bounty: { label: 'Bounty', desc: 'A {hull} has been raiding near {dest}. Destroy it.', pay: 300 },
-  survey: { label: 'Survey', desc: 'Scan the cloud at {dest} and report back to any {giver} post.', pay: 160 },
+  survey: { label: 'Survey', desc: 'Scan the cloud at {dest} and report back to any post of the giver.', pay: 160 },
   passenger: { label: 'Passage', desc: 'Carry a passenger to {dest}. They keep to themselves.', pay: 200 },
+  escort: { label: 'Escort', desc: 'Meet a convoy tug at {dest} and see it through.', pay: 240, enc: 'k_escort' },
+  salvage: { label: 'Salvage', desc: 'Recover a strongbox from a wreck at {dest}.', pay: 210, enc: 'k_salvage' },
+  rescue: { label: 'Rescue', desc: 'A crew is stranded at {dest}. Bring them home alive.', pay: 230, enc: 'k_rescue' },
+  smuggle: { label: 'No questions', desc: 'Carry {n} unmarked canisters to {dest}. Avoid inspections.', pay: 320, cargo: 1, enc: 'k_smuggle' },
+};
+// what each faction tends to offer
+export const CONTRACT_POOL = {
+  company: ['deliver', 'fragile', 'survey', 'escort', 'salvage'], baron: ['fragile', 'passenger', 'bounty', 'escort', 'deliver'],
+  settlement: ['deliver', 'rescue', 'passenger', 'escort'], military: ['bounty', 'survey', 'rescue', 'passenger'],
+  guild: ['fragile', 'survey', 'salvage', 'deliver'], cult: ['passenger', 'deliver', 'rescue'],
 };
 export const COMPLICATIONS = ['unstable', 'wanted', 'ambush', 'lying', 'none', 'none', 'none'];
+
+// Mission givers: three tiers per faction. Tier 1 is open from the start; tier 2 at Friendly standing (25) or an
+// introduction; tier 3 at 50 or an introduction from tier 2. Tier 2 and 3 givers run a contract chain.
+export const GIVER_TITLES = {
+  company: ['dispatcher', 'claims agent', 'regional director'], baron: ['factor', 'steward', 'the Baron'],
+  settlement: ['quartermaster', 'magistrate', 'first speaker'], military: ['supply sergeant', 'attache', 'commodore'],
+  guild: ['assayer', 'master refiner', 'guildmaster'], cult: ['deacon', 'preacher', 'Choirmother'], raiders: ['fence', 'lieutenant', 'gang boss'],
+};
+// Personality: what they say depending on how your jobs for them went (new, good, burned, loyal)
+export const PERSONAS = {
+  gruff: { new: 'Don\'t waste my time. Here\'s the work.', good: 'You again. Good. I\'ve got more.', burned: 'You dropped my last job. Convince me.', loyal: 'Best crew I know. Pick anything.' },
+  warm: { new: 'Sit, sit. Coffee? Let\'s talk work.', good: 'There\'s my favorite hauler!', burned: 'I\'m not angry. I\'m disappointed.', loyal: 'For you, the good jobs. Always.' },
+  oily: { new: 'A fresh face. Lucrative opportunities.', good: 'Reliable. I do so value reliable.', burned: 'My associates noticed the lapse. As did I.', loyal: 'Partners, you and I. Practically family.' },
+  nervous: { new: 'You\'re the hauler? You look... capable. Good.', good: 'Thank the haze. You came back.', burned: 'Please don\'t do that to me again.', loyal: 'I only trust you now. Only you.' },
+  pious: { new: 'The cold provides. Perhaps through you.', good: 'Blessed hands. More work awaits them.', burned: 'Even the faithless get a second hymn.', loyal: 'You walk in the long light, friend.' },
+  precise: { new: 'Terms are posted. Read them twice.', good: 'On time and intact. Noted.', burned: 'Your record shows a failure. One.', loyal: 'Your record is spotless. Priority access.' },
+};
+// Contract chains (three steps; the last plays an encounter at the destination). reward pays out when the chain ends.
+export const CHAINS = {
+  books: { kind: 'company', title: 'Quiet books', steps: [
+    { type: 'deliver', desc: 'Carry {n} sealed ledger canisters to {dest}. Don\'t open them.' },
+    { type: 'survey', desc: 'Survey the cloud at {dest} before {baron} files on it. Quietly.' },
+    { type: 'deliver', enc: 'ch_books', desc: 'Meet {giver}\'s contact at {dest}. Bring tools.' }], reward: { text: 'The company fits you with a thermal liner, gratis.', module: 'liner', scrip: 150 } },
+  dowry: { kind: 'baron', title: 'The Baron\'s ward', steps: [
+    { type: 'passenger', desc: 'Carry the Baron\'s ward to {dest}. Treat her like cargo you can\'t replace.' },
+    { type: 'fragile', desc: 'Carry {n} dowry canisters of refined cage to {dest}.', comp: 'none' },
+    { type: 'passenger', enc: 'ch_dowry', desc: 'Bring the ward to her wedding at {dest}.' }], reward: { text: 'The house pays like a house.', scrip: 500 } },
+  filters: { kind: 'settlement', title: 'Air for the hab', steps: [
+    { type: 'deliver', desc: 'Carry {n} canisters of filter stock to {dest}.' },
+    { type: 'escort', desc: 'Escort the water tug through {dest}.' },
+    { type: 'rescue', enc: 'ch_filters', desc: 'The hab at {dest} is declaring itself free. Be there.' }], reward: { text: 'The settlers weld extra bunks into your hold.', module: 'bunks', scrip: 120 } },
+  picket: { kind: 'military', title: 'Quiet picket', steps: [
+    { type: 'survey', desc: 'Survey {dest} for the picket\'s charts.' },
+    { type: 'bounty', desc: 'A {hull} shadows our pickets near {dest}. Remove it.' },
+    { type: 'deliver', enc: 'ch_picket', desc: 'Carry a "relay part" to the settlement at {dest}.' }], reward: { text: 'The wing signs over a surplus coil lance.', weapon: 'coil', scrip: 150 } },
+  assay: { kind: 'guild', title: 'The true weight', steps: [
+    { type: 'fragile', desc: 'Carry {n} sample canisters to {dest}. Every gram counts.' },
+    { type: 'survey', desc: 'Read the deep strata at {dest}.' },
+    { type: 'deliver', enc: 'ch_assay', desc: 'Bring the reference weights to the guild hall at {dest}.' }], reward: { text: 'The guild fits a sensor mast to your spine.', module: 'mast', scrip: 150 } },
+  hymn: { kind: 'cult', title: 'The long hymn', steps: [
+    { type: 'passenger', desc: 'Carry a silent pilgrim to {dest}.' },
+    { type: 'deliver', desc: 'Carry {n} canisters of hymn-buoy parts to {dest}.' },
+    { type: 'deliver', enc: 'ch_hymn', desc: 'Attend the Choir\'s offering at {dest}.' }], reward: { text: 'The Choir fits new radiator vanes. They hum now.', module: 'emitter' } },
+  score: { kind: 'raiders', title: 'The big score', steps: [
+    { type: 'smuggle', desc: 'Run {n} hot canisters to {dest}. No inspections.' },
+    { type: 'bounty', desc: 'A rival gang\'s {hull} works {dest}. Send it home in pieces.' },
+    { type: 'escort', enc: 'ch_score', desc: 'Meet the gang at {dest}. The convoy comes through at noon.' }], reward: { text: 'The gang leaves a crate of torpedoes in your hold.', weapon: 'thumper', scrip: 200 } },
+};
 
 // Rumors: deed tag -> bar talk.
 export const RUMORS = {

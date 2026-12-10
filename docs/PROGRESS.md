@@ -2,6 +2,27 @@
 
 Newest first. Each pass: what changed, how it was checked, and what's next. The forward plan lives in [ROADMAP.md](ROADMAP.md).
 
+## Pass 2: content depth, heat combat, clarity, detailed placeholders (2026-12-10)
+
+Ben asked for a content depth and polish pass with detailed, accurate placeholder models; mid-pass he added the heat combat redesign, clearer controls and turn flow, horizontal dial drags and a shorter Execute lever. The full list is in ROADMAP.md (Pass 2).
+
+**Design decisions taken in code** (not yet reviewed by Ben)
+- Heat numbers: hauler heat cap 14, base vent 2, vent +1.5 per Radiators pip, +3 when that bus is overloaded, -2 per radiator damage; running hot at 70%; overheat burns hull 1 per point; coolant purge 8 (dry 5 plus a halved reactor next turn); 2 canisters to start, max 4, about 55 scrip.
+- Energy hits do 1 hull per shot plus heat; kinetic volleys lose 2 to the hauler's riveted armour (minimum 1). Rounds beyond their speed fly; unscanned targets are led along their heading, scanned ones along their known plan. Repeater speed 3, broadside 3, cage cannon 2, torpedo 1 (homing, 3 turns).
+- Radiator vanes replaced shield facing on Tactical's knob (half energy heat on that face).
+- Enemy hit target raised from 12 to 13 to offset losing shields. Lancers now carry a coil lance and a scorch projector.
+- Givers: 3 per faction; chain steps pay 1.25x; tier 2 and 3 pay 1.45x and 2x. Commander contract slots 3 plus half their level.
+- The AI Helm plots a course when Helm is empty (players can re-plot). The Commander gets an EXECUTE button beside the lever.
+- Save migration: old saves convert shields to radiators and gain heat cap, coolant and armour.
+
+**Spec changes** (`docs/bryn-asset-spec.md` v2.4): `ctl_slider_shields` -> `ctl_slider_radiators`, `ctl_knob_shields` -> `ctl_knob_vanes`, `cmp_shields` -> `cmp_radiators`; new slots `proj_torpedo`, `proj_slug`, seven set pieces, `ship_hauler` starter; what each placeholder desk shows now.
+
+**Checks run**
+- `node tools/sim.mjs 40` (all AI): average sector 3 to 3.5, about 22 to 26 jumps, 7 endings in 40 runs, about 92 distinct encounters seen, deduction 57 right and 2 wrong, glyphs understood 16 times with none garbled, 8 to 11 contract chains finished. Combat: about 120 fights, a fifth lost.
+- Playwright: `smoke.cjs` (landscape and portrait, combat from Tactical and Commander) and `puzzles.cjs` (glyph reply "WE GIVE PEACE" understood; bench suspect picked) with no page errors; hover tooltips and sideways dial drag checked; desk close-ups, the bridge room, ships and every new set piece rendered with no errors. Triangle counts within the spec budgets.
+
+**Not checked yet**: real phones; multiplayer across devices (next pass).
+
 ## Pass 1.1: placeholder desks as Bryn's primitives (2026-12-10)
 
 Bryn is now modelling from the code placeholders, so their layout, proportions and orientation were inspected close up and fixed.
