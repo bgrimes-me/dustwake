@@ -22,13 +22,13 @@ const COMMON = ['scr_main', 'scr_aux', 'ctl_toggle_ready', 'lmp_ready', 'cam_lan
 export const REQUIRED_NODES = {
   commander: ['ctl_lever_execute', 'ctl_cover_execute', 'ctl_rotary_orders', 'ctl_toggle_resolve', 'lmp_station_1', 'lmp_station_2', 'lmp_station_3', 'lmp_station_4', 'lmp_station_5', 'lmp_station_6', 'bar_resolve'],
   helm: ['ctl_lever_throttle', 'ctl_knob_rudder', 'ctl_toggle_evasive', 'ctl_cover_jump', 'ctl_toggle_jumpspool', 'ctl_button_jump', 'lmp_jump'],
-  engineer: ['ctl_knob_reactor', 'ctl_slider_engines', 'ctl_slider_weapons', 'ctl_slider_shields', 'ctl_slider_sensors', 'ctl_slider_life', 'ndl_heat', 'ctl_button_purge', 'ctl_toggle_overload_1', 'ctl_toggle_overload_2', 'ctl_toggle_overload_3', 'ctl_toggle_overload_4', 'ctl_toggle_overload_5', 'lmp_overload_1', 'lmp_overload_2', 'lmp_overload_3', 'lmp_overload_4', 'lmp_overload_5'],
-  tactical: ['ctl_toggle_arm_1', 'ctl_toggle_arm_2', 'ctl_toggle_arm_3', 'ctl_toggle_arm_4', 'ctl_rotary_tick_1', 'ctl_rotary_tick_2', 'ctl_rotary_tick_3', 'ctl_rotary_tick_4', 'lmp_arm_1', 'lmp_arm_2', 'lmp_arm_3', 'lmp_arm_4', 'ctl_knob_shields'],
+  engineer: ['ctl_knob_reactor', 'ctl_slider_engines', 'ctl_slider_weapons', 'ctl_slider_radiators', 'ctl_slider_sensors', 'ctl_slider_life', 'ndl_heat', 'ctl_button_purge', 'ctl_toggle_overload_1', 'ctl_toggle_overload_2', 'ctl_toggle_overload_3', 'ctl_toggle_overload_4', 'ctl_toggle_overload_5', 'lmp_overload_1', 'lmp_overload_2', 'lmp_overload_3', 'lmp_overload_4', 'lmp_overload_5'],
+  tactical: ['ctl_toggle_arm_1', 'ctl_toggle_arm_2', 'ctl_toggle_arm_3', 'ctl_toggle_arm_4', 'ctl_rotary_tick_1', 'ctl_rotary_tick_2', 'ctl_rotary_tick_3', 'ctl_rotary_tick_4', 'lmp_arm_1', 'lmp_arm_2', 'lmp_arm_3', 'lmp_arm_4', 'ctl_knob_vanes'],
   comms: ['ctl_knob_freq', 'ctl_rotary_band', 'ctl_button_hail', 'ctl_button_respond', 'ctl_button_broadcast', 'ctl_toggle_jam', 'lmp_signal'],
   science: ['ctl_knob_sweep', 'ctl_rotary_mode', 'ctl_button_scan', 'ctl_button_probe', 'lmp_scan'],
 };
 for (const r in REQUIRED_NODES) REQUIRED_NODES[r] = REQUIRED_NODES[r].concat(COMMON);
-export const SHIP_NODES = ['hp_1', 'eng_1', 'cmp_reactor', 'cmp_engines', 'cmp_weapons', 'cmp_shields', 'cmp_bridge'];
+export const SHIP_NODES = ['hp_1', 'eng_1', 'cmp_reactor', 'cmp_engines', 'cmp_weapons', 'cmp_radiators', 'cmp_bridge'];
 // Control motion contract (docs/bryn-asset-spec.md 3.1). `axis` is named in BLENDER local axes (z = up out of the panel,
 // y = away from the operator, x = to the operator's right), because that is where Bryn sets it. The rest pose is the minimum.
 // Knobs/rotaries turn clockwise seen from above; levers/toggles tip away from the operator; covers lift; buttons press in;
@@ -105,8 +105,8 @@ const LAYOUT = {
   // the main actions sit left of centre: in landscape the decision panel covers the right third of the view
   commander: p => { p.push(['ctl_lever_execute', 'lever', -0.24, 0.11, { big: 1, len: 0.1, color: '#d84a2a', range: 70 }], ['ctl_cover_execute', 'cover', -0.24, 0.03, { w: 0.13, d: 0.165, h: 0.165, range: 95 }], ['ctl_rotary_orders', 'rotary', -0.02, 0.05, { steps: 6, big: 1 }], ['ctl_toggle_resolve', 'toggle', 0.16, 0.06, { color: '#e8b04a', guard: 1 }]); },
   helm: p => { p.push(['ctl_lever_throttle', 'lever', -0.32, 0.04, { steps: 5, big: 1, len: 0.15, color: '#5fd0c8' }], ['ctl_button_jump', 'button', -0.15, 0.06, { big: 1, color: '#e8b04a' }], ['ctl_cover_jump', 'cover', -0.15, 0.004, { w: 0.1, d: 0.115, h: 0.045 }], ['ctl_toggle_jumpspool', 'toggle', 0.0, -0.07, { color: '#e8b04a', guard: 1 }], ['ctl_toggle_evasive', 'toggle', 0.0, 0.09], ['ctl_knob_rudder', 'knob', 0.15, 0.04, { steps: 5, big: 1, range: 180 }]); },
-  engineer: p => { p.push(['ctl_knob_reactor', 'knob', -0.33, 0.07, { big: 1, steps: 9, color: '#e07a3a' }], ['ctl_button_purge', 'button', -0.33, -0.1, { color: '#d02a20', big: 1 }]); ['engines', 'weapons', 'shields', 'sensors', 'life'].forEach((k, i) => { const x = -0.17 + i * 0.085; p.push(['ctl_slider_' + k, 'slider', x, 0.15, { steps: 5 }], ['ctl_toggle_overload_' + (i + 1), 'toggle', x, -0.09, { color: '#d84a2a', guard: 1 }]); }); },
-  tactical: p => { for (let i = 0; i < 4; i++) { const x = -0.15 + i * 0.1; p.push(['ctl_rotary_tick_' + (i + 1), 'rotary', x, 0.08, { steps: 4, range: 120 }], ['ctl_toggle_arm_' + (i + 1), 'toggle', x, -0.06, { color: '#e0504a', guard: 1 }]); } p.push(['ctl_knob_shields', 'knob', -0.33, 0.03, { steps: 4, big: 1, range: 270, rest0: 0, color: '#5fa8d8' }]); },
+  engineer: p => { p.push(['ctl_knob_reactor', 'knob', -0.33, 0.07, { big: 1, steps: 9, color: '#e07a3a' }], ['ctl_button_purge', 'button', -0.33, -0.1, { color: '#d02a20', big: 1 }]); ['engines', 'weapons', 'radiators', 'sensors', 'life'].forEach((k, i) => { const x = -0.17 + i * 0.085; p.push(['ctl_slider_' + k, 'slider', x, 0.15, { steps: 5 }], ['ctl_toggle_overload_' + (i + 1), 'toggle', x, -0.09, { color: '#d84a2a', guard: 1 }]); }); },
+  tactical: p => { for (let i = 0; i < 4; i++) { const x = -0.15 + i * 0.1; p.push(['ctl_rotary_tick_' + (i + 1), 'rotary', x, 0.08, { steps: 4, range: 120 }], ['ctl_toggle_arm_' + (i + 1), 'toggle', x, -0.06, { color: '#e0504a', guard: 1 }]); } p.push(['ctl_knob_vanes', 'knob', -0.33, 0.03, { steps: 4, big: 1, range: 270, rest0: 0, color: '#5fa8d8' }]); },
   comms: p => { p.push(['ctl_knob_freq', 'knob', -0.3, 0.04, { big: 1, range: 720, color: '#b88ae8', ticks: 9 }], ['ctl_rotary_band', 'rotary', -0.11, 0.07, { steps: 4, range: 120 }], ['ctl_toggle_jam', 'toggle', -0.11, -0.09, { color: '#d84a2a', guard: 1 }], ['ctl_button_hail', 'button', 0.02, 0.06, { color: '#e8b04a' }], ['ctl_button_respond', 'button', 0.11, 0.06, { color: '#7ed060' }], ['ctl_button_broadcast', 'button', 0.2, 0.06, { color: '#5fa8d8' }]); },
   science: p => { p.push(['ctl_knob_sweep', 'knob', -0.3, 0.04, { big: 1, range: 270, color: '#7ed060' }], ['ctl_rotary_mode', 'rotary', -0.11, 0.07, { steps: 4, range: 120 }], ['ctl_button_scan', 'button', 0.06, 0.05, { big: 1, color: '#7ed060' }], ['ctl_button_probe', 'button', 0.2, 0.06, { color: '#e8b04a' }]); },
 };
@@ -436,14 +436,15 @@ export function setShips(list, me) {
     if (!m) { const tpl = S.artTemplates[s.slot]; m = tpl ? tpl.clone() : buildShipPlaceholder(s.slot); m.scale.setScalar((s.size || 1) * 2.2); g.add(m); S.ships[s.id] = m; }
     const p = hxy(s.q, s.r); const dx = p.x - mp.x, dy = p.y - mp.y;
     const f = dx * fx + dy * fy, rt = -dx * fy + dy * fx; const SC = 24;
-    m.position.set(rt * SC, -2 + Math.sin(performance.now() / 900 + s.q) * 0.4, -f * SC);
-    const sa = facingAngle(s.facing) + (s.turn || 0) - a; m.rotation.set(0, Math.PI - sa, 0); // nose (+Z, per the asset spec) along its facing
+    m.position.set(rt * SC, s.proj ? -1.5 : -2 + Math.sin(performance.now() / 900 + s.q) * 0.4, -f * SC);
+    const sa = (s.ang != null ? s.ang : facingAngle(s.facing) + (s.turn || 0)) - a; m.rotation.set(0, Math.PI - sa, 0); // nose (+Z, per the asset spec) along its facing
     m.visible = !s.dead && !s.fled;
   }
   for (const id in S.ships) if (!keep.has(id)) { g.remove(S.ships[id]); delete S.ships[id]; }
   // stars/nebula turn with us
   S.space.getObjectByName('stars').rotation.y = a; S.space.getObjectByName('nebula').rotation.y = a;
 }
+export function projWorld(id) { const m = S.ships[id]; return m ? m.getWorldPosition(new THREE.Vector3()) : null; }
 export function shipWorld(id) { if (id === 'p') return new THREE.Vector3(0, -1.5, -4).add(S.space.position); const m = S.ships[id]; return m ? m.getWorldPosition(new THREE.Vector3()) : null; }
 
 // effects

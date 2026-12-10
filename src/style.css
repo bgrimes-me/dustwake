@@ -92,3 +92,10 @@ ol{padding-left:20px}
 .row.tight{margin-top:0}
 .card.slim .hint{margin:4px 0 0}
 #panel.scoped{opacity:.25;pointer-events:none}#panel.scoped .card{pointer-events:none}
+/* pass 2: givers, glyph pad, deduction bench */
+.giver{border:1px solid var(--edge);border-radius:6px;padding:6px 8px;margin:6px 0;background:#ffffff06} .giver .gh small{color:var(--dim)} .giver .say{margin:2px 0 4px;color:#d8c8a8;font-style:italic;font-size:13px}
+.btns{display:flex;gap:4px;flex:none} button.sm{padding:4px 7px;font-size:11px;min-height:0} .okc{color:var(--ok)} .bad{color:#ff8a7a}
+.glyphs,.bench{border:1px dashed #b88ae866;border-radius:6px;padding:5px 7px;margin:6px 0;font-size:13px} .bench{border-color:#7ed06066}
+.glyphs .tag{margin:2px 2px 0 0} .glyphs .tag b{color:#d0b0ff;font-size:11px} .reply{margin-top:4px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+svg.glyph{stroke:#e8d8ff;fill:#e8d8ff;stroke-width:0.55;stroke-linecap:square;background:#1a1226;border:1px solid #b88ae866;border-radius:3px}
+.clue{color:#d8ffd0;font-size:13px}

@@ -2,8 +2,9 @@
 // Dense text lives here, crisp at screen resolution; the 3D scene stays crunchy behind it.
 import { SES, dispatch, hop, humans, newSoloRun, startGameView, setG, BIND } from './main.js';
 import * as SC from './scene.js';
-import { ROLES, ROLE_NAME, ROLE_ABBR, ROLE_COLOR, TRAITS, SPECIES, WEAPONS, MODULES, GRADES, NODE_TYPES, CONTRACT_TYPES, COMP_NAME, HULLS, STAKES, FACTION_KINDS } from './data.js';
-import { encStage, optAvailable, ENC, encText, contractText, neighbors, lockOn, resoOn } from './game.js';
+import { ROLES, ROLE_NAME, ROLE_ABBR, ROLE_COLOR, TRAITS, SPECIES, WEAPONS, MODULES, GRADES, NODE_TYPES, CONTRACT_TYPES, COMP_NAME, HULLS, STAKES, FACTION_KINDS, ENDINGS, CHAINS } from './data.js';
+import { encStage, optAvailable, ENC, encText, contractText, neighbors, lockOn, resoOn, glyphLang, replyIntent, deducePick, deduceClues, portGivers, giverById, giverLine, giverMood, COMP_TEXT } from './game.js';
+import { glyphSVG, parse, LANGS, MODES } from './puzzles.js';
 import { crewAt, crewById, checkMods, attWord, LEVELS } from './rules.js';
 import { exportSave, importSave, saveSettings, saveProfile, autosave, artPut, artDel } from './save.js';
 import { NET, hostInvite, hostAccept, guestAnswer, supported, relayHost, relayJoin, roomCode, leave, peerCount } from './net.js';
@@ -14,16 +15,6 @@ export const UI = { overlay: null, tips: 1 };
 const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const $ = s => document.querySelector(s);
 const CREDIT = '2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic';
-const ENDINGS = {
-  free: ['Free and clear', 'The note is paid. The ship is yours, every rivet and every rattle.'],
-  favors: ['The frontier\'s debt', 'The people you helped came when it counted. The Baron learned what a reputation is worth.'],
-  seed: ['The seed goes home', 'The crate\'s cold light rejoined the swarm. Somewhere deep in the Reach, something sings your ship\'s name.'],
-  guild: ['Sold to the guild', 'You are rich. The motes will remember what you sold.'],
-  truth: ['The record set straight', 'Every relay in the sector carried the truth. Your crewmate walks free.'],
-  outlaw: ['Outlaws forever', 'You broke the tribunal\'s blockade. There is no going back, and nobody aboard wants to.'],
-  claim: ['Staked and held', 'The court ruled for you. Your claim, your cloud, your fortune.'],
-  claimgun: ['Held by force', 'The claim is yours because nobody can take it from you. For now.'],
-};
 
 // ---------------- helpers ----------------
 export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -85,8 +76,8 @@ export function renderHUD() {
   $('#top').innerHTML = `<button class="ico" data-x="pause" aria-label="Pause">☰</button>
     <div class="stat"><b>${esc(run.shipName)}</b><span>Sector ${run.depth + 1}</span></div>
     <div class="stat">Hull ${bar(s.hull, s.hullMax, s.hull < s.hullMax / 3 ? '#e0504a' : '#7ed060')}<span>${s.hull}/${s.hullMax}</span></div>
-    <div class="stat">Heat ${bar(s.heat, 12, s.heat >= 8 ? '#e0504a' : '#e8b04a')}</div>
-    <div class="chips"><span title="Scrip">$${fmt(s.scrip)}</span><span title="Fuel">⛽${s.fuel}</span><span title="Supplies">🍞${s.supplies}</span><span title="Parts">⚙${s.parts}</span><span title="Probes">◎${s.probes}</span><span title="Cargo">▣${s.cargo.length}/${s.cargoCap}</span><span title="Resolve">★${s.resolve}</span></div>
+    <div class="stat" title="Heat replaces shields: energy hits and your own guns add it, radiators vent it each turn. Over the cap it burns hull and cracks cargo.">Heat ${bar(s.heat, s.heatCap || 14, s.heat >= (s.heatCap || 14) * 0.7 ? '#e0504a' : '#e8b04a')}<span>${s.heat}/${s.heatCap || 14}</span></div>
+    <div class="chips"><span title="Scrip">$${fmt(s.scrip)}</span><span title="Fuel">⛽${s.fuel}</span><span title="Supplies">🍞${s.supplies}</span><span title="Parts">⚙${s.parts}</span><span title="Probes">◎${s.probes}</span><span title="Coolant canisters (Engineer's PURGE)">❄${s.coolant || 0}</span><span title="Cargo">▣${s.cargo.length}/${s.cargoCap}</span><span title="Resolve">★${s.resolve}</span></div>
     <button class="ico" data-x="log" aria-label="Ship's log">≡</button>`;
   $('#crew').innerHTML = ROLES.map(r => {
     const c = crewAt(G, r), me = r === SES.local, hum = hs.has(r), who = me ? 'YOU' : hum ? (SES.players[SES.seats[r]] || { name: 'crew' }).name : 'AI';
@@ -102,7 +93,7 @@ function hint() {
   const ready = run.ready[r];
   const tail = r === 'commander' ? 'Lift the cover and pull EXECUTE.' : ready ? 'Ready. Waiting on the crew.' : 'Flip READY when set.';
   const H = {
-    combat: { commander: 'Point the Orders dial at a station for +2. Resolve switch rerolls a failed check.', helm: 'Tap your scope to zoom, tap a hex to plot. Throttle = steps. Rudder turns at the end.', engineer: 'Split reactor power across the five sliders. Tap a system on your scope to repair it.', tactical: 'Tap your scope, tap an enemy to target (again to aim at a system). Arm weapons and set their fire tick.', comms: 'Jammer throws off their aim. Hail when they\'re hurt to make them strike.', science: 'Tap a contact on your scope, then press SCAN to reveal weak points and their plans.' },
+    combat: { commander: 'Point the Orders dial at a station for +2. Resolve switch rerolls a failed check.', helm: 'Tap your scope, tap a hex to plot. Throttle = steps. Rudder turns at the end. Get off any red-marked hex: a round is aimed there.', engineer: 'Split reactor power across the sliders. RAD power vents heat; energy guns and a hot reactor add it. PURGE dumps heat (uses coolant). Tap a system to repair.', tactical: 'Tap an enemy to target (again for a system). Arm weapons, set fire ticks. Energy guns heat us; kinetics fly and can be dodged. The vane knob takes energy hits on one face.', comms: 'Jammer throws off their aim. Hail when they\'re hurt to make them strike.', science: 'Tap a contact on your scope, then press SCAN to reveal weak points and their plans.' },
     map: { helm: 'Tap your scope, then tap a lit system to plot the next jump.', commander: run.map.plot != null ? 'Course plotted.' : 'Helm plots the course. You can plot from the chart too.', engineer: 'Between jumps the ship mostly runs itself.', tactical: 'Nothing to shoot at. Yet.', comms: 'Listen in on the chatter. Your scope shows who likes you.', science: 'Your scope shows the hold. Frost-cage cracks if it gets hot or shaken.' },
     mine: { science: 'Turn the sweep knob to the density peak.', engineer: 'Weapons power feeds the coil. Watch coil heat. Purge vents it.', helm: 'Hold throttle at 1. Spool + jump to leave.', commander: 'Stow the coil when the hold is full or the heat gets bad.', tactical: 'Keep watch for claim jumpers.', comms: 'Listen for claim jumpers.' },
   };
@@ -150,9 +141,20 @@ function encPanel() {
   const puzz = [];
   if (st.signal || st.opts.some(o => o.signal)) puzz.push(lockOn(run) ? '<span class="tag ok">Signal locked</span>' : '<span class="tag">Comms: tune band and frequency to lock the signal</span>');
   if (st.reso) puzz.push(resoOn(run) ? '<span class="tag ok">Resonance matched</span>' : '<span class="tag">Engineer reactor + Science sweep: match the pulse</span>');
-  if (st.scan && !enc.scanned) puzz.push('<span class="tag">Science: SCAN reveals more</span>');
+  if (st.scan && !enc.scanned && !st.deduce) puzz.push('<span class="tag">Science: SCAN reveals more</span>');
+  let extra = '';
+  if (st.glyph && enc.gl) { // what each phrase means in plain words; the crew has to work out how to say it
+    const L = glyphLang(run), r = P.comms.reply || [], t = parse(L, r);
+    const inv = {}; for (const w in L.map) inv[L.map[w]] = w; const knows = r.length === 3 && r.every(g => L.known.includes(inv[g]));
+    extra += `<div class="glyphs"><small>${esc(LANGS[enc.gl.lang])} · phrases you could send:</small> ${st.glyph.say.map(i => `<span class="tag">${esc(i.t)} <b>${i.w.join(' ').toUpperCase()}</b></span>`).join(' ')}<div class="reply">Reply: ${r.map(g => glyphSVG(g, 20)).join('') || '<small>empty (Comms composes on the glyph pad)</small>'} ${r.length === 3 ? (knows ? `<b>${t ? esc(t.join(' ').toUpperCase()) : 'nonsense'}</b>` : '<small>meaning unknown</small>') : ''}</div></div>`;
+  }
+  if (st.deduce && enc.pz) {
+    const pz = enc.pz, pick = deducePick(run);
+    extra += `<div class="bench"><small>Science bench · scanned: ${MODES.filter((m, j) => pz.seen[j]).join(', ') || 'nothing yet'} · selected: <b>${esc((st.deduce.items || [])[pick] || '')}</b></small>${deduceClues(G).map(c => `<div class="clue">› ${esc(c)}</div>`).join('')}</div>`;
+  }
+  if (enc.giver) { const g = giverById(run, enc.giver); if (g) extra += `<p class="hint">${esc(g.name)}, ${esc(g.title)} · <i>${esc(giverLine(run, g))}</i></p>`; }
   const myTurn = SES.local === 'commander' ? 'Pick an order, then pull EXECUTE.' : 'Tap an option to back it, then flip READY.';
-  return `<div class="card enc"><h3>${esc(E.title)}</h3><p>${esc(encText(G, st.text))}</p>${recent}${clock}<div class="puzz">${puzz.join('')}</div><div class="opts">${opts}</div><div class="row"><span class="hint">${myTurn}</span>${readyBtn()}</div></div>`;
+  return `<div class="card enc"><h3>${esc(encText(G, E.title))}</h3><p>${esc(encText(G, st.text))}</p>${recent}${clock}<div class="puzz">${puzz.join('')}</div>${extra}<div class="opts">${opts}</div><div class="row"><span class="hint">${myTurn}</span>${readyBtn()}</div></div>`;
 }
 function overPanel() {
   const run = SES.G.run, o = run.over;
@@ -167,7 +169,7 @@ function portPanel() {
   let body = '';
   if (P.closed) body = `<p>${esc(f.name)} won't let you dock. "Not after what you did."</p>`;
   else if (portTab === 'market') {
-    const buy = ['fuel', 'supplies', 'parts', 'probes'].map(k => `<div class="li"><span>${k[0].toUpperCase() + k.slice(1)} <small>you have ${s[k]}</small></span><button data-port="buy" data-item="${k}">Buy · $${P.prices[k]}</button></div>`).join('');
+    const buy = ['fuel', 'supplies', 'parts', 'probes', 'coolant'].map(k => `<div class="li"><span>${k[0].toUpperCase() + k.slice(1)} <small>you have ${s[k]}</small></span><button data-port="buy" data-item="${k}">Buy · $${P.prices[k]}</button></div>`).join('');
     const grades = [...new Set(s.cargo.filter(c => !c.k && c.g !== 'crate').map(c => c.g))];
     const sell = grades.map(g => { const n = s.cargo.filter(c => c.g === g && !c.k).length; return `<div class="li"><span>${GRADES[g].name} ×${n}</span><button data-port="sell" data-g="${g}">Sell one · ~$${P.sell[g]}</button></div>`; }).join('') || '<p class="hint">No free cargo to sell.</p>';
     const ref = P.refine ? `<div class="li"><span>Refine one canister to refined grade</span><button data-port="refine">Refine · $${P.refine}</button></div>` : '';
@@ -183,11 +185,20 @@ function portPanel() {
     const rec = P.recruits.map(c => `<div class="li"><span>${esc(c.name)} <small>${SPECIES[c.species].name} ${ROLE_NAME[c.role]} L${c.level + 1} · ${c.traits.map(t => TRAITS[t].name).join(', ')}</small></span><button data-port="hire" data-id="${c.id}">Hire · $${80 + c.level * 60}</button></div>`).join('') || '<p class="hint">Nobody looking for work.</p>';
     body = `${crew}<div class="li"><span>Shore leave for everyone <small>-3 stress, +1 Resolve</small></span><button data-port="rest">Rest · $40</button></div><h4>Looking for a berth</h4>${rec}`;
   } else if (portTab === 'jobs') {
-    const mine = run.contracts.filter(k => !k.done).map(k => `<div class="li"><span><b>${CONTRACT_TYPES[k.type].label}</b> <small>${esc(contractText(run, k))} · due by jump ${k.deadline}</small></span><span class="tag">$${k.pay}</span></div>`).join('');
-    const offers = P.contracts.map(k => `<div class="li"><span><b>${CONTRACT_TYPES[k.type].label}</b> for ${esc(run.factions[k.giver].name)} <small>${esc(contractText(run, k))} · due by jump ${k.deadline}</small></span><button data-port="contract" data-id="${k.id}">Sign · $${k.pay}</button></div>`).join('') || '<p class="hint">The board is empty.</p>';
-    body = `${mine ? `<h4>Your contracts</h4>${mine}` : ''}<h4>Board</h4>${offers}<p class="hint">Science can't vet a job here yet; some jobs hide trouble.</p>`;
+    const chainTag = k => k.chain ? ' <span class="tag ok">' + esc(CHAINS[k.chain].title) + ' ' + (k.step + 1) + '/3</span>' : '';
+    const mine = run.contracts.filter(k => !k.done).map(k => { const g = giverById(run, k.gid); return `<div class="li"><span><b>${CONTRACT_TYPES[k.type].label}</b>${chainTag(k)} <small>${g ? esc(g.name) + ' · ' : ''}${esc(contractText(run, k))} · due by jump ${k.deadline}</small></span><span class="tag">$${k.pay}</span></div>`; }).join('');
+    const offers = portGivers(run, node).map(g => {
+      const mood = giverMood(run, g);
+      const jobs = P.contracts.filter(k => k.gid === g.id).map(k => {
+        const vet = !k.known ? ['science', 'comms'].filter(st => !(k.vet && k.vet[st])).map(st => `<button class="sm" data-port="vet" data-id="${k.id}" data-st="${st}">${st === 'science' ? 'Scan' : 'Read'}</button>`).join('') : '';
+        const known = k.known ? ` · <b class="${k.comp === 'none' ? 'okc' : 'bad'}">${esc(COMP_TEXT[k.comp])}</b>` : '';
+        return `<div class="li"><span><b>${CONTRACT_TYPES[k.type].label}</b>${chainTag(k)} <small>${esc(contractText(run, k))} · due by jump ${k.deadline}${known}</small></span><span class="btns">${vet}<button data-port="contract" data-id="${k.id}">Sign · $${k.pay}</button></span></div>`;
+      }).join('') || `<p class="hint">${mood === 'burned' ? '"Not after last time."' : 'Nothing for you today.'}</p>`;
+      return `<div class="giver"><div class="gh"><b>${esc(g.name)}</b> <small>${esc(g.title)}, ${esc(run.factions[g.f].name)} · ${'★'.repeat(g.tier)}${g.done ? ' · ' + g.done + ' done' : ''}${g.failed ? ' · ' + g.failed + ' failed' : ''}</small></div><p class="say">“${esc(giverLine(run, g))}”</p>${jobs}</div>`;
+    }).join('') || '<p class="hint">Nobody here is hiring.</p>';
+    body = `${mine ? `<h4>Your contracts</h4>${mine}` : ''}<h4>Who's hiring</h4>${offers}<p class="hint">Scan (Science) or Read (Comms) a job before signing to spot hidden trouble. Good work gets you introduced to bigger names.</p>`;
   } else if (portTab === 'bar') {
-    body = P.rumors.map(r => `<p class="rumor">“${esc(r)}”</p>`).join('') + `<h4>Who runs things</h4>` + run.factions.filter(x => x.kind !== 'motes' || x.att).map(x => `<div class="li"><span style="color:${x.color}">${esc(x.name)}</span><small>${attWord(x.att)} (${x.att})</small></div>`).join('');
+    body = P.rumors.map(r => `<p class="rumor">“${esc(r)}”</p>`).join('') + `<h4>Who runs things</h4>` + run.factions.filter(x => !FACTION_KINDS[x.kind].alien || x.att).map(x => `<div class="li"><span style="color:${x.color}">${esc(x.name)}</span><small>${attWord(x.att)} (${x.att})</small></div>`).join('');
   }
   return `<div class="card port"><h3>${esc(NODE_TYPES[node.type].name)} · <span style="color:${f.color}">${esc(f.name)}</span></h3><div class="tabs">${tabs}</div><div class="pbody">${body}</div><div class="row"><span class="hint">$${fmt(s.scrip)} · hold ${s.cargo.length}/${s.cargoCap}</span><button data-port="leave" class="go">Undock</button></div></div>`;
 }
@@ -204,7 +215,7 @@ function logOverlay() {
   const G = SES.G, run = G.run;
   const lines = run.log.slice(-60).reverse().map(l => `<div class="lg ${l.kind}">${esc(l.text)}</div>`).join('');
   const ks = run.contracts.filter(k => !k.done).map(k => `<div class="li"><span>${CONTRACT_TYPES[k.type].label}: ${esc(contractText(run, k))}</span><small>due jump ${k.deadline}</small></div>`).join('') || '<p class="hint">No open contracts.</p>';
-  const fs = run.factions.filter(x => x.kind !== 'motes' || x.att).map(x => `<div class="li"><span style="color:${x.color}">${esc(x.name)} <small>${FACTION_KINDS[x.kind].label}</small></span><small>${attWord(x.att)} ${x.att}</small></div>`).join('');
+  const fs = run.factions.filter(x => !FACTION_KINDS[x.kind].alien || x.att).map(x => `<div class="li"><span style="color:${x.color}">${esc(x.name)} <small>${FACTION_KINDS[x.kind].label}</small></span><small>${attWord(x.att)} ${x.att}</small></div>`).join('');
   openOverlay(`<h2>Ship's log · the ${esc(run.shipName)}</h2><p class="hint">Jump ${run.jumps} · sector ${run.depth + 1}${run.endings.length ? ' · endings: ' + run.endings.map(e => (ENDINGS[e] || [e])[0]).join(', ') : ''}</p><h4>Contracts</h4>${ks}<h4>Standing</h4>${fs}<h4>Log</h4><div class="logl">${lines}</div><div class="row"><button data-x="close">Close</button></div>`);
 }
 function crewCard(c) { return `<div class="crewc"><b>${esc(c.name)}</b> <small>${SPECIES[c.species].name} · ${ROLE_NAME[c.role]} · level ${c.level + 1} · xp ${Math.floor(c.xp)}/${LEVELS[c.level + 1] || '-'}</small><div><small>${c.traits.map(t => `<span class="trait ${TRAITS[t].boon ? 'b' : 'q'}">${TRAITS[t].name}</span>`).join(' ')} stress ${c.stress}/10${c.injured ? ' · injured' : ''} · runs ${c.runs}</small></div></div>`; }
@@ -242,6 +253,7 @@ function helpOverlay() {
   <p><b>Every turn</b>: everyone sets their controls at once and flips <b>READY</b>. The <b>Commander</b> lifts the safety cover and pulls <b>EXECUTE</b> (an AI Commander pulls it when every player is ready). Then the turn plays out in four ticks.</p>
   <p><b>Screens</b>: tap your big screen to lean in; tap it again to plot, target or repair. The back arrow returns you to your seat.</p>
   <p><b>Dice</b>: risky actions roll a d20 from your dice cup. The result prints on your screen: PASS, FAIL, CRIT or BUST.</p>
+  <p><b>Heat, not shields</b>: energy weapons pile heat on a ship (yours too when you fire them). Radiators vent some each turn; Engineer's RAD slider vents more, at the cost of engines and guns. Past the cap, heat burns the hull and cracks cargo. Coolant canisters buy a big purge. <b>Kinetic</b> rounds and torpedoes travel: the red hex on the scope is where they will land, so move.</p>
   <p><b>Frost-cage</b> is the money, and it's fragile. Heat, hits and hard jumps make canisters crack. Science's screen shows their stability.</p>
   <p><b>Death is permanent.</b> Crew who die are gone. If the ship is destroyed, the run ends; survivors live on in your roster for the next run.</p>
   <div class="row"><button data-x="close">Got it</button></div>`);
@@ -301,7 +313,7 @@ async function onClick(e) {
   if (d.ready != null) { const v = +d.ready; if (v) UI.tips = 0; dispatch({ type: 'ready', st: SES.local, val: v }); SC.setCtl(SES.local, 'ctl_toggle_ready', v); sfx('toggle'); return; }
   if (d.act) { dispatch({ type: d.act }); sfx('button'); return; }
   if (d.tab) { portTab = d.tab; sfx('knob'); renderHUD(); return; }
-  if (d.port) { const a = { type: 'port', what: d.port, item: d.item, g: d.g, comp: d.comp, k: d.k, i: d.i != null ? +d.i : undefined, id: d.id }; dispatch(a); sfx(d.port === 'sell' ? 'cash' : 'button'); return; }
+  if (d.port) { const a = { type: 'port', what: d.port, item: d.item, g: d.g, comp: d.comp, k: d.k, i: d.i != null ? +d.i : undefined, id: d.id, st: d.st }; dispatch(a); sfx(d.port === 'sell' ? 'cash' : 'button'); return; }
   if (d.seat) { dispatch({ type: 'seat', st: d.seat, id: d.id }); setTimeout(crewSeatsOverlay, 50); return; }
   if (d.artdel) { await artDel(d.artdel); delete SC.S.report[d.artdel]; if (d.artdel.startsWith('desk_')) SC.resetDesk(d.artdel.slice(5)); delete SC.S.artTemplates[d.artdel]; toast('Removed. Placeholder restored (reload to restore the bridge room).'); artLab(); return; }
   const x = d.x; if (!x) return;

@@ -23,7 +23,23 @@ export async function importSave(code) {
   if (!G || !Array.isArray(G.roster)) throw new Error('Save data is missing its roster.');
   return migrate(G);
 }
-export function migrate(G) { G.v = G.v || 1; G.memorial = G.memorial || []; return G; }
+export function migrate(G) {
+  G.v = G.v || 1; G.memorial = G.memorial || [];
+  const r = G.run;
+  if (r) { // pass 2: heat replaces shields; givers, languages, projectiles
+    const s = r.ship;
+    if (s.comps && s.comps.shields != null) { s.comps.radiators = s.comps.shields; delete s.comps.shields; }
+    if (s.heatCap == null) s.heatCap = 14 + (s.shBonus || 0) * 2;
+    if (s.coolant == null) s.coolant = 2; if (s.armor == null) s.armor = 2;
+    delete s.shBonus;
+    const pw = r.plans && r.plans.engineer && r.plans.engineer.power;
+    if (pw && pw.shd != null) { pw.rad = pw.shd; delete pw.shd; }
+    if (r.plans && r.plans.comms && !r.plans.comms.reply) r.plans.comms.reply = [];
+    r.givers = r.givers || []; r.langs = r.langs || {}; r.flags = r.flags || {};
+    if (r.combat) { r.combat.proj = r.combat.proj || []; r.combat.pn = r.combat.pn || 0; for (const e of r.combat.ships) { if (e.heat == null) e.heat = 0; if (!e.cap) e.cap = 12; if (!e.vent) e.vent = 3; if (e.comps && e.comps.shields != null) { e.comps.radiators = e.comps.shields; delete e.comps.shields; } } }
+  }
+  return G;
+}
 const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
 let mem = null;
 export function autosave(G) { const t = JSON.stringify(G); if (!ls.set(KEY, t)) mem = t; }
