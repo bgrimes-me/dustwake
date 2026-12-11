@@ -78,7 +78,7 @@ export function renderHUD() {
     <div class="stat">Hull ${bar(s.hull, s.hullMax, s.hull < s.hullMax / 3 ? '#e0504a' : '#7ed060')}<span>${s.hull}/${s.hullMax}</span></div>
     <div class="stat" title="Heat replaces shields: energy hits and your own guns add it, radiators vent it each turn. Over the cap it burns hull and cracks cargo.">Heat ${bar(s.heat, s.heatCap || 14, s.heat >= (s.heatCap || 14) * 0.7 ? '#e0504a' : '#e8b04a')}<span>${s.heat}/${s.heatCap || 14}</span></div>
     <div class="chips"><span title="Scrip">$${fmt(s.scrip)}</span><span title="Fuel">⛽${s.fuel}</span><span title="Supplies">🍞${s.supplies}</span><span title="Parts">⚙${s.parts}</span><span title="Probes">◎${s.probes}</span><span title="Coolant canisters (Engineer's PURGE)">❄${s.coolant || 0}</span><span title="Cargo">▣${s.cargo.length}/${s.cargoCap}</span><span title="Resolve">★${s.resolve}</span></div>
-    <button class="ico" data-x="log" aria-label="Ship's log">≡</button>`;
+    <button class="ico${SC.S.lookOut ? ' on' : ''}" data-x="view" aria-label="Look out the window" title="Look out the window (V)">◉</button><button class="ico" data-x="log" aria-label="Ship's log">≡</button>`;
   $('#crew').innerHTML = ROLES.map(r => {
     const c = crewAt(G, r), me = r === SES.local, hum = hs.has(r), who = me ? 'YOU' : hum ? (SES.players[SES.seats[r]] || { name: 'crew' }).name : 'AI';
     const rd = run.ready[r];
@@ -403,6 +403,7 @@ async function onClick(e) {
     case 'fold': UI.folded = !UI.folded; renderHUD(); break;
     case 'close': closeOverlay(); break;
     case 'log': logOverlay(); break;
+    case 'view': SC.setLookOut(!SC.S.lookOut); SES.dirty++; renderHUD(); break;
     case 'crew': crewSeatsOverlay(); break;
     case 'chart': chartOverlay(); break;
     case 'help': helpOverlay(); break;
@@ -421,5 +422,6 @@ export function initUI() {
   $('#scopeback').addEventListener('click', () => { SC.setScope(false); SES.dirty++; sfx('button'); });
   showMenu(true);
   const m = /#join=([^&]+)/.exec(location.hash); if (m) { joinOverlay(decodeURIComponent(m[1])); }
-  addEventListener('keydown', e => { if (e.key === 'Escape') { if (UI.overlay) closeOverlay(); else if (SC.S.scope) { SC.setScope(false); SES.dirty++; } else if (SES.inGame) pauseMenu(); } });
+  addEventListener('keydown', e => { if ((e.key === 'v' || e.key === 'V') && SES.inGame && !UI.overlay && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { SC.setLookOut(!SC.S.lookOut); SES.dirty++; renderHUD(); return; }
+    if (e.key === 'Escape') { if (UI.overlay) closeOverlay(); else if (SC.S.scope) { SC.setScope(false); SES.dirty++; } else if (SES.inGame) pauseMenu(); } });
 }

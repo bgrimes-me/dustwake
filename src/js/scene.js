@@ -226,8 +226,10 @@ export function buildShipPlaceholder(slot, merged) {
   }
   return g;
 }
-export function buildSetpiece(kind) {
-  const det = buildSetpieceDetail(kind, GLOW); if (det) { det.name = SCENE_SLOT[kind] || 'setpiece_' + kind; mergeStatic(det); return det; }
+// far-off placeholder pieces get a little self-light so they read against the black (the export keeps the plain colours)
+function liftDark(g) { g.traverse(o => { if (o.isMesh && o.material.emissive && o.material.emissive.getHex() === 0) o.material = mat(o.material.color.getStyle(), { emissive: o.material.color.clone().multiplyScalar(0.4) }); }); }
+export function buildSetpiece(kind, lit) {
+  const det = buildSetpieceDetail(kind, GLOW); if (det) { det.name = SCENE_SLOT[kind] || 'setpiece_' + kind; if (lit) liftDark(det); mergeStatic(det); return det; }
   const g = new THREE.Group(); g.name = 'setpiece_' + kind;
   if (kind === 'port' || kind === 'station_post') { const r = new THREE.Mesh(new THREE.TorusGeometry(14, 2.5, 6, 12), mat('#6a6058')); r.rotation.x = 1.2; g.add(r); g.add(cyl(3, 3, 26, '#7a7068', 8)); for (let i = 0; i < 6; i++) { const l = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ffcf6a', transparent: true, depthWrite: false })); l.position.set(Math.cos(i) * 14, Math.sin(i) * 5, Math.sin(i) * 14); l.scale.setScalar(3); g.add(l); } }
   else if (kind === 'rig') { g.add(box(30, 8, 8, '#6a5a4a')); g.add(box(8, 30, 8, '#5a4a3a')); for (let i = 0; i < 4; i++) g.add(cyl(3, 3, 12, '#8a6a3a', 8).translateX(-12 + i * 8).translateY(-10)); }
@@ -385,7 +387,7 @@ function updateDice(dt) {
 }
 
 // ---------------- space view & ships ----------------
-export const SCENE_SLOT = { port: 'station_post', rig: 'rig_refinery', hab: 'settlement_hab', motes: 'setpiece_mote_choir', derelict: 'setpiece_derelict', beacon: 'setpiece_beacon', gate: 'setpiece_passage', pod: 'setpiece_lifepod', ruin: 'setpiece_furnace_ruin', canisters: 'setpiece_canister_drift', squall: 'setpiece_ion_squall', cloud: 'setpiece_frost_cloud', barge: 'setpiece_card_barge', rocks: 'setpiece_rock_lane', remnant: 'setpiece_remnant_vault', loomer: 'setpiece_leviathan', radio: 'setpiece_pirate_radio', convoy: 'setpiece_convoy', wreck: 'setpiece_wreck_field' };
+export const SCENE_SLOT = { port: 'station_post', rig: 'rig_refinery', hab: 'settlement_hab', motes: 'setpiece_mote_choir', derelict: 'setpiece_derelict', beacon: 'setpiece_beacon', gate: 'setpiece_passage', pod: 'setpiece_lifepod', military: 'station_picket', ruin: 'setpiece_furnace_ruin', canisters: 'setpiece_canister_drift', squall: 'setpiece_ion_squall', cloud: 'setpiece_frost_cloud', barge: 'setpiece_card_barge', rocks: 'setpiece_rock_lane', remnant: 'setpiece_remnant_vault', loomer: 'setpiece_leviathan', radio: 'setpiece_pirate_radio', convoy: 'setpiece_convoy', wreck: 'setpiece_wreck_field' };
 let curScene = '', curSector = -1;
 export function setSpace(view) { // view: {scene, sectorHue, planet}
   const sp = S.space;
@@ -396,7 +398,7 @@ export function setSpace(view) { // view: {scene, sectorHue, planet}
   }
   if (view.scene !== curScene) {
     curScene = view.scene; const sg = sp.getObjectByName('setpiece'); sg.clear();
-    if (view.scene) { const tpl = S.artTemplates[SCENE_SLOT[view.scene]]; const p = tpl ? tpl.clone() : buildSetpiece(view.scene); p.position.set(view.scene === 'gate' ? 0 : 25, -4, -110); sg.add(p); }
+    if (SCENE_SLOT[view.scene]) { const tpl = S.artTemplates[SCENE_SLOT[view.scene]]; const p = tpl ? tpl.clone() : buildSetpiece(view.scene, true); p.position.set(view.scene === 'gate' ? 0 : 16, -4, -110); p.userData.arr = S.settings.reduceMotion ? 1 : 0; sg.add(p); }
   }
 }
 // ships: [{id, slot, q, r, facing, dead, fled, scanned}] in hex coords (float), me = our ship
@@ -409,16 +411,93 @@ export function setShips(list, me) {
   for (const s of list) {
     keep.add(s.id);
     let m = S.ships[s.id];
-    if (!m) { const tpl = S.artTemplates[s.slot]; m = tpl ? tpl.clone() : buildShipPlaceholder(s.slot, true); m.scale.setScalar((s.size || 1) * 2.2); g.add(m); S.ships[s.id] = m; }
+    if (!m) m = adoptShip(s, keep);
+    if (!m) { const tpl = S.artTemplates[s.slot]; m = tpl ? tpl.clone() : buildShipPlaceholder(s.slot, true); m.scale.setScalar((s.size || 1) * 2.2); g.add(m); S.ships[s.id] = m; prepShip(m, s); }
     const p = hxy(s.q, s.r); const dx = p.x - mp.x, dy = p.y - mp.y;
     const f = dx * fx + dy * fy, rt = -dx * fy + dy * fx; const SC = 24;
     m.position.set(rt * SC, s.proj ? -1.5 : -2 + Math.sin(performance.now() / 900 + s.q) * 0.4, -f * SC);
+    viewShip(m, s);
     const sa = (s.ang != null ? s.ang : facingAngle(s.facing) + (s.turn || 0)) - a; m.rotation.set(0, Math.PI - sa, 0); // nose (+Z, per the asset spec) along its facing
     m.visible = !s.dead && !s.fled;
   }
   for (const id in S.ships) if (!keep.has(id)) { g.remove(S.ships[id]); delete S.ships[id]; }
   // stars/nebula turn with us
   S.space.getObjectByName('stars').rotation.y = a; S.space.getObjectByName('nebula').rotation.y = a;
+}
+// ---- the viewscreen: ships fly in, show damage and heat; set pieces drift in; hails take an inset on the glass ----
+function prepShip(m, s) {
+  const u = m.userData; u.slot = s.slot; u.arr = s.proj || S.settings.reduceMotion ? 1 : 0; u.side = Math.sin(s.q * 1.7 + s.r) < 0 ? -1 : 1;
+  u.dmg = []; m.traverse(o => { if (o.name.startsWith('dmg_')) { o.visible = false; u.dmg.push(o); } }); // Bryn's damage meshes, shown as hull drops
+  u.fires = []; u.heat = null;
+}
+// A ship seen in an encounter (v0, v1 ...) becomes the same ship in the fight (e0, e1 ...): keep the model, glide it to its hex.
+function adoptShip(s, keep) {
+  if (s.id[0] !== 'e') return null; const vid = 'v' + s.id.slice(1), m = S.ships[vid];
+  if (!m || keep.has(vid) || m.userData.slot !== s.slot) return null;
+  delete S.ships[vid]; S.ships[s.id] = m; m.userData.glide = { from: m.position.clone(), t: 0 }; return m;
+}
+const _off = new THREE.Vector3();
+function viewShip(m, s) {
+  const u = m.userData;
+  if (u.arr < 1) { const k = 1 - Math.pow(1 - u.arr, 3); _off.set(u.side * 90, 14, -260).multiplyScalar(1 - k); m.position.add(_off); } // drop in from the haze
+  if (u.glide) { const k = Math.min(1, u.glide.t); if (k >= 1) u.glide = null; else m.position.lerpVectors(u.glide.from, m.position.clone(), k * k * (3 - 2 * k)); }
+  if (s.proj || s.hp == null) return;
+  const frac = Math.max(0, s.hp / (s.hpMax || 1)); const lvl = frac < 0.25 ? 3 : frac < 0.5 ? 2 : frac < 0.8 ? 1 : 0;
+  u.dmg.forEach((o, i) => { o.visible = i < Math.ceil(u.dmg.length * (1 - frac)); });
+  while (u.fires.length < lvl * 2) { // fire and smoke at the component spots (cmp_), else around the hull
+    const n = u.fires.length / 2, spot = m.getObjectByName(['cmp_engines', 'cmp_reactor', 'cmp_weapons'][n]);
+    const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ff7020', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#2a2622', transparent: true, opacity: 0.7, depthWrite: false }));
+    const at = spot ? spot.position.clone() : new THREE.Vector3((n - 1) * 0.6, 0.3, -0.4 * n);
+    fire.position.copy(at); fire.scale.setScalar(0.7); smoke.position.copy(at).add(new THREE.Vector3(0, 0.5, -0.4)); smoke.scale.setScalar(1.3);
+    m.add(fire, smoke); u.fires.push(fire, smoke);
+  }
+  if (s.heat != null && s.cap) { // radiators glow as heat climbs
+    if (!u.heat) { const spot = m.getObjectByName('cmp_radiators'); u.heat = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: '#ff4010', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); if (spot) u.heat.position.copy(spot.position); u.heat.scale.setScalar(2.2); m.add(u.heat); }
+    u.heat.material.opacity = Math.min(1, Math.max(0, s.heat / s.cap - 0.2) * 1.25); u.heatK = s.heat / s.cap;
+  }
+}
+function updateView(dt, t) {
+  for (const id in S.ships) {
+    const m = S.ships[id], u = m.userData;
+    if (u.arr < 1) u.arr = Math.min(1, u.arr + dt / 2.4);
+    if (u.glide) u.glide.t += dt / 1.2;
+    if (u.fires) u.fires.forEach((f, i) => { if (i % 2 === 0) { f.material.opacity = 0.6 + 0.4 * Math.sin(t / 60 + i * 3 + id.length); f.scale.setScalar(0.6 + 0.25 * Math.sin(t / 90 + i)); } });
+    if (u.heat && u.heatK > 0.9) u.heat.material.opacity *= 0.7 + 0.3 * Math.sin(t / 80); // red-lining: flicker
+  }
+  const sg = S.space.getObjectByName('setpiece');
+  for (const p of sg.children) if (p.userData.arr < 1) { p.userData.arr = Math.min(1, p.userData.arr + dt / 3.2); const k = 1 - Math.pow(1 - p.userData.arr, 3); p.position.z = -110 - 220 * (1 - k); }
+  if (S.hail && S.hail.mesh.visible && t - S.hail.drawn > 90) drawHail(t);
+}
+// Hails: a CRT inset hung in the top of the window, showing the caller (faction colour silhouette, name). info: {key, name, color} or null
+export function setHail(info) {
+  if (!S.hail) {
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 96;
+    const tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.75), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true, depthTest: false })); mesh.renderOrder = 10;
+    mesh.position.set(0, 2.3, -3.86); mesh.name = 'view_hail'; mesh.visible = false; S.scene.add(mesh);
+    S.hail = { cv, ctx: cv.getContext('2d'), tex, mesh, info: null, drawn: 0, t0: 0 };
+  }
+  const H = S.hail, key = info ? info.key : null;
+  if (key !== (H.info && H.info.key)) { H.info = info; H.t0 = performance.now(); H.mesh.visible = !!info; if (info) drawHail(H.t0); }
+}
+function drawHail(t) {
+  const H = S.hail, c = H.ctx, I = H.info, W = 160, Hh = 96, k = Math.min(1, (t - H.t0) / 500); H.drawn = t;
+  c.clearRect(0, 0, W, Hh); const h = Math.max(2, Hh * k); const y0 = (Hh - h) / 2; // the picture rolls open from a line
+  c.fillStyle = '#0a0d0a'; c.fillRect(0, y0, W, h);
+  c.save(); c.beginPath(); c.rect(0, y0, W, h); c.clip();
+  c.fillStyle = '#16201a'; c.fillRect(4, 14, W - 8, Hh - 30);
+  c.fillStyle = I.color; c.globalAlpha = 0.85; // the caller: head and shoulders
+  c.beginPath(); c.arc(W / 2, 40, 13, 0, Math.PI * 2); c.fill(); c.beginPath(); c.moveTo(W / 2 - 34, Hh - 16); c.lineTo(W / 2 - 22, 58); c.lineTo(W / 2 + 22, 58); c.lineTo(W / 2 + 34, Hh - 16); c.fill();
+  c.globalAlpha = 1; c.fillStyle = '#0a0d0a'; c.fillRect(W / 2 - 7, 37, 4, 3); c.fillRect(W / 2 + 3, 37, 4, 3);
+  for (let y = 14; y < Hh - 16; y += 2) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(4, y, W - 8, 1); } // scanlines
+  const roll = (t / 12) % Hh; c.fillStyle = 'rgba(255,255,255,0.07)'; c.fillRect(4, roll, W - 8, 6);
+  for (let i = 0; i < 40; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.3)'; c.fillRect(4 + Math.random() * (W - 10), 14 + Math.random() * (Hh - 32), 2, 1); }
+  c.font = 'bold 9px monospace'; c.textBaseline = 'top';
+  c.fillStyle = (t % 1000) < 600 ? '#ffb040' : '#604010'; c.fillText('INCOMING HAIL', 6, 3);
+  c.fillStyle = '#d8e8c8'; c.fillText(I.name.toUpperCase().slice(0, 25), 6, Hh - 12);
+  c.strokeStyle = I.color; c.lineWidth = 2; c.strokeRect(1, 1, W - 2, Hh - 2);
+  c.restore(); H.tex.needsUpdate = true;
 }
 export function projWorld(id) { const m = S.ships[id]; return m ? m.getWorldPosition(new THREE.Vector3()) : null; }
 export function shipWorld(id) { if (id === 'p') return new THREE.Vector3(0, -1.5, -4).add(S.space.position); const m = S.ships[id]; return m ? m.getWorldPosition(new THREE.Vector3()) : null; }
@@ -454,6 +533,11 @@ function targetPose() {
     const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(0, 1, 0));
     return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), fov: o.fov || 40 };
   }
+  if (lookingOut()) { // look up from the desk at the window: the viewscreen (tilted so the horizon sits where the HUD leaves the view clear)
+    // face to the glass, in the middle of one pane so no strut crosses the view
+    const pos = new THREE.Vector3(0.8, 2.25, -3.75), look = new THREE.Vector3(S.portrait ? 0.8 : 26, S.portrait ? 9 : 10, -60); const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(0, 1, 0));
+    return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), fov: S.portrait ? 84 : 42 };
+  }
   if (S.scope) {
     const scr = desk.getObjectByName('scr_main'); const c = scr.getWorldPosition(new THREE.Vector3()); const n = new THREE.Vector3(0, 0, 1).applyQuaternion(scr.getWorldQuaternion(new THREE.Quaternion()));
     const vfov = THREE.MathUtils.degToRad(45), aspect = S.camera.aspect; const w = 0.5, h = 0.34;
@@ -473,15 +557,25 @@ function updateCamera(dt, snap) {
   S.shake = Math.max(0, S.shake - dt * 2.5);
   const desk = S.desks[S.station]; S.key.position.copy(desk.localToWorld(new THREE.Vector3(0.3, 1.6, 0.35)));
 }
+const lookingOut = () => !S.scope && !S.camOverride && (S.lookOut || performance.now() < (S.cutUntil || 0));
+// The hail inset rides on the glass at the top of the window from the desk, and in the clear corner of the view when looking out.
+const HAIL_CAM = { port: [-0.24, -0.06, 0.3], land: [-0.42, -0.1, 0.34] }; // camera-space x, y at 1 m, width
+function placeHail() {
+  const H = S.hail; if (!H || !H.mesh.visible) return;
+  if (lookingOut()) { const [x, y, w] = HAIL_CAM[S.portrait ? 'port' : 'land']; H.mesh.position.copy(S.camera.localToWorld(new THREE.Vector3(x, y, -1))); H.mesh.quaternion.copy(S.camera.quaternion); H.mesh.scale.setScalar(w / 1.25); }
+  else { H.mesh.position.set(0, 2.3, -3.86); H.mesh.quaternion.identity(); H.mesh.scale.setScalar(1); }
+}
 export function setStation(role, snap) { S.station = role; S.scope = false; if (snap) updateCamera(0, true); }
-export function setScope(on) { S.scope = on; }
+export function setScope(on) { S.scope = on; if (on) { S.lookOut = false; S.cutUntil = 0; } }
+export function setLookOut(on) { S.lookOut = !!on; S.cutUntil = 0; }
+export function cutaway(sec) { if (!S.lookOut && !S.scope) S.cutUntil = performance.now() + sec * 1000; } // a contact appears: glance up, then back to the desk
 
 // ---------------- frame ----------------
 let lastT = performance.now(), firstFrame = true;
 export function frame(t) {
   const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
   for (const role in S.ctl) for (const n in S.ctl[role]) applyCtl(S.ctl[role][n], dt);
-  updateDice(dt); updateFx(dt); updateCamera(dt, firstFrame); firstFrame = false;
+  updateDice(dt); updateFx(dt); updateView(dt, t); updateCamera(dt, firstFrame); placeHail(); firstFrame = false;
   const sg = S.space.getObjectByName('setpiece'); for (const p of sg.children) { if (p.userData.spin) p.rotation.y += dt * p.userData.spin; if (p.userData.blink) p.userData.blink.visible = (t % 1000) < 500; }
   S.alertLight.intensity = S.alert ? (0.6 + 0.6 * Math.sin(t / 300)) * 2.5 : 0;
   const al = S.bridge.getObjectByName('lmp_alert'); al.material.emissiveIntensity = S.alert ? 0.5 + 0.5 * Math.sin(t / 300) : 0.05;

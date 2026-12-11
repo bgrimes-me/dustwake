@@ -379,6 +379,16 @@ Resolution results are sent as an ordered event list; clients animate them local
 - **Build**: `art/` folder -> optional mesh optimization -> base64 into the HTML. Target: whole art pack under ~6 MB.
 - **Fallback (only if 3D can't hit performance on phones)**: Bryn offered 8-way pre-rendered sprites, optionally with a depth buffer per sprite for real-time lighting. The asset manifest could point a slot at a sprite sheet instead of a model. Not planned.
 
+## 13a. The viewscreen (2026-12-11)
+
+Ben: external encounters should be visible on the main screen, like a starship's main viewer. The bridge window is that viewer.
+- Everything outside is live 3D: encounter ships, stations, set pieces, combat ships, torpedoes and slugs, tracers and explosions.
+- **Look out**: a top-bar button (◉, key V) leans any station's camera to the glass; the game glances out by itself for about 3 seconds when an encounter, fight or dock begins. A tap returns to the desk. Portrait and landscape framings keep the view clear of the HUD and the decision panel.
+- **Arrivals**: ships fly in from the haze; set pieces drift in. Encounter ships become the same models when a fight starts and glide to their hexes.
+- **Damage you can read**: fire and smoke at component spots as hull drops, Bryn's `dmg_` meshes revealed in order, a radiator glow that builds with heat and flickers near the cap.
+- **Hails**: a CRT inset in the window shows the caller (faction-colour silhouette and name) for any stage that hails you.
+- Every scene maps to something outside (asset spec section 11); scenes set aboard the ship show open space on purpose.
+
 ## 14. UI and screens
 
 Main menu (Host, Join, Solo, Continue, Roster, Settings, Art Lab, Fullscreen, credits) · Lobby (seats, crew claim, ready) · Bridge (main game) · Star chart · Port screen (market, repairs, recruits, contracts) · Ship log (diary of deeds, rumors, the dead) · Pause menu (Resume, Settings, Fullscreen, Export save, Quit) · Run end (memorial and survivors).

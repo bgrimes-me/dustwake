@@ -2,6 +2,21 @@
 
 Newest first. Each pass: what changed, how it was checked, and what's next. The forward plan lives in [ROADMAP.md](ROADMAP.md).
 
+## Viewscreen pass (2026-12-11)
+
+Ben asked for external encounters to be visible on the main screen, like a starship's viewer.
+
+**Found**: the window already drew combat ships, rounds, effects and 19 set pieces, but encounter ships never appeared (an `if`/`else` in `main.js` bound to the wrong branch), several scenes showed nothing, ships popped in, damage was invisible, and from most desk cameras the window was off screen.
+
+**Changed**
+- Look-out view (`scene.js` `setLookOut`, `cutaway`; ◉ button and V key in `ui.js`), framed for portrait and landscape; a tap returns to the desk.
+- Ship arrivals, encounter-to-combat model handover, damage fire and smoke, `dmg_` reveal, radiator heat glow (`scene.js` viewscreen section).
+- Hail inset (`setHail`), driven by `hailInfo` in `main.js` (giver, named faction, or unknown band).
+- Placeholders: `station_post`, `rig_refinery`, `settlement_hab`, new `station_picket`, reworked `setpiece_derelict`; far set pieces get a little self-light.
+- Spec section 11 and design doc 13a.
+
+**Checks run**: new `tools/test/viewscreen.cjs` (11 encounters plus a damaged fight, portrait and landscape, no page errors); `smoke.cjs`; `node tools/sim.mjs 10`.
+
 ## Pass 2: content depth, heat combat, clarity, detailed placeholders (2026-12-10)
 
 Ben asked for a content depth and polish pass with detailed, accurate placeholder models; mid-pass he added the heat combat redesign, clearer controls and turn flow, horizontal dial drags and a shorter Execute lever. The full list is in ROADMAP.md (Pass 2).

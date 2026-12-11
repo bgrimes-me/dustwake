@@ -2,6 +2,14 @@
 
 What each pass delivers, and what is planned next. Update this file at the end of every pass. The running history is in [PROGRESS.md](PROGRESS.md).
 
+## Viewscreen pass (2026-12-11): encounters on the main viewer
+- Any station can look out the window (◉ button, V key); the game glances out when something new appears.
+- Encounter ships actually show now (a code bug hid them), fly in from the haze and turn side-on; miners and bounty marks get ships.
+- Combat ships show fire, smoke and radiator heat; Bryn's `dmg_` meshes are revealed as hull drops.
+- Hails put a CRT inset with the caller in the window.
+- Detailed placeholders and starter files for the trading post, refinery rig, settlement hab, a new military picket station and the derelict.
+- Still to do: combat ships are small at fight range in the look-out view (a zoom toward the target would help); glTF clips on set pieces; caller portraits.
+
 ## Pass 2 (2026-12-10): content depth, heat combat, clarity, detailed placeholders
 
 **Content**
