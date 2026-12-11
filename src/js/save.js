@@ -1,4 +1,5 @@
 // Saves: JSON -> deflate -> base64url, prefixed BTGSAVE1: with a checksum. Autosave to localStorage.
+import { refreshSk } from './rules.js';
 const KEY = 'dustwake.save.v1', PKEY = 'dustwake.profile', SKEY = 'dustwake.settings';
 function b64u(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function unb64u(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const b = atob(str), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
@@ -25,7 +26,9 @@ export async function importSave(code) {
 }
 export function migrate(G) {
   G.v = G.v || 1; G.memorial = G.memorial || [];
+  for (const c of G.roster) { if (!Array.isArray(c.skills)) c.skills = []; if (c.panel === undefined) c.panel = null; } // pass 3: the panel is the character sheet
   const r = G.run;
+  if (r && r.plans) for (const k of ['commander', 'helm', 'engineer', 'tactical', 'comms', 'science']) if (r.plans[k] && !r.plans[k].sk) r.plans[k].sk = {};
   if (r) { // pass 2: heat replaces shields; givers, languages, projectiles
     const s = r.ship;
     if (s.comps && s.comps.shields != null) { s.comps.radiators = s.comps.shields; delete s.comps.shields; }
@@ -38,6 +41,7 @@ export function migrate(G) {
     r.givers = r.givers || []; r.langs = r.langs || {}; r.flags = r.flags || {};
     if (r.combat) { r.combat.proj = r.combat.proj || []; r.combat.pn = r.combat.pn || 0; for (const e of r.combat.ships) { if (e.heat == null) e.heat = 0; if (!e.cap) e.cap = 12; if (!e.vent) e.vent = 3; if (e.comps && e.comps.shields != null) { e.comps.radiators = e.comps.shields; delete e.comps.shields; } } }
   }
+  refreshSk(G);
   return G;
 }
 const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };

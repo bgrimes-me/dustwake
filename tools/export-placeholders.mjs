@@ -12,9 +12,10 @@ const out = path.join(root, 'art/placeholders');
 const entry = `
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { buildDesk, buildBridge, buildShipPlaceholder, buildSetpiece, SCENE_SLOT } from './src/js/scene.js';
+import { buildDeskShell, buildElement, buildBridge, buildShipPlaceholder, buildSetpiece, SCENE_SLOT } from './src/js/scene.js';
 import { buildChair, buildDiceCup, buildMug, buildCanister, SHIP_SLOTS } from './src/js/models.js';
 import { ROLES } from './src/js/data.js';
+import { BASE, SKILLS } from './src/js/skills.js';
 const ex = new GLTFExporter();
 function clean(g) { // sprites (engine glow) become plain empties; the game draws the glow itself
   const sw = []; g.traverse(o => { if (o.isSprite) sw.push(o); });
@@ -22,7 +23,9 @@ function clean(g) { // sprites (engine glow) become plain empties; the game draw
   return g;
 }
 window.exportAll = async () => {
-  const items = ROLES.map(r => ['desk_' + r, buildDesk(r)]);
+  const items = ROLES.map(r => ['desk_' + r, buildDeskShell(r)]); // shells: controls mount on pnl_grid as elements
+  const seen = new Set();
+  for (const r of ROLES) for (const id of Object.keys(BASE[r]).concat(Object.keys(SKILLS).filter(k => SKILLS[k].role === r))) { if (seen.has(id)) continue; seen.add(id); items.push(['el_' + id, buildElement(r, id)]); }
   items.push(['bridge', buildBridge()], ['chair_1', buildChair()], ['prop_mug', buildMug()], ['canister_frostcage', buildCanister()]);
   for (let n = 1; n <= 4; n++) items.push(['prop_dicecup_' + n, buildDiceCup(n)]);
   for (const s of SHIP_SLOTS) items.push([s, buildShipPlaceholder(s)]);
