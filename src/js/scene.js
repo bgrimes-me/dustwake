@@ -6,8 +6,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ROLES, ROLE_COLOR, SPECIES, HULLS } from './data.js';
 import { hxy, facingAngle, clamp, lerp } from './util.js';
 
-export const S = { renderer: null, scene: null, camera: null, rt: null, post: null, desks: {}, ctl: {}, lamps: {}, needles: {}, bars: {}, screens: {}, hits: [], crew: {}, dice: {}, space: null, ships: {}, fx: [], station: 'commander', scope: false, camPose: null, shake: 0, alert: 0, settings: null, report: {}, overrides: {}, artTemplates: {} };
+export const S = { minis: {}, layouts: {}, deskSig: {}, renderer: null, scene: null, camera: null, rt: null, post: null, desks: {}, ctl: {}, lamps: {}, needles: {}, bars: {}, screens: {}, hits: [], crew: {}, dice: {}, space: null, ships: {}, fx: [], station: 'commander', scope: false, camPose: null, shake: 0, alert: 0, settings: null, report: {}, overrides: {}, artTemplates: {} };
 import { mat, box, cyl, mergeStatic } from './kit.js';
+import { BASE, SKILLS, element, defaultPanel, cellCenter, GRID } from './skills.js';
 import { dressDesk, buildBridgeRoom, buildChair, buildShip, buildProjectile, buildSetpieceDetail, buildDiceCup, buildMug } from './models.js';
 
 // Desk layout: world position and yaw. Horseshoe facing the window at -Z.
@@ -40,7 +41,7 @@ const MOVE_SIGN = { button: -1, slider: 1 };
 // ---------------- placeholder desks ----------------
 // Desk frame (glTF/three): origin on the floor at the desk's center, +Y up, operator on the +Z side (Blender -Y, the side
 // Blender's Front view shows), window toward -Z, +X to the operator's right. Controls sit on a panel sloped up toward the screens.
-export const DESK = { top: 0.76, panelW: 0.84, panelD: 0.38, panelTilt: 0.3, panelFront: 0.2, lip: 0.015, screenTilt: 0.14 };
+export const DESK = { top: 0.76, panelW: 0.94, panelD: 0.38, panelTilt: 0.3, panelFront: 0.2, lip: 0.015, screenTilt: 0.14 };
 const rad = THREE.MathUtils.degToRad;
 const PANEL = '#5a4c40', BEZEL = '#1c1916', GUARD = '#8a8070';
 
@@ -97,22 +98,44 @@ function empty(name, pos, look) {
   return o;
 }
 
-// Panel coordinates: x across the panel (+ = operator's right, |x| <= 0.42), z down the slope (+ = toward the operator,
-// |z| <= 0.19), y out of the surface. The Ready switch lives at the right end on every desk.
-const LAYOUT = {
-  // the main actions sit left of centre: in landscape the decision panel covers the right third of the view
-  commander: p => { p.push(['ctl_lever_execute', 'lever', -0.24, 0.11, { big: 1, len: 0.08, color: '#d84a2a', range: 70 }], ['ctl_cover_execute', 'cover', -0.24, 0.03, { w: 0.13, d: 0.165, h: 0.165, range: 95 }], ['ctl_rotary_orders', 'rotary', -0.02, 0.05, { steps: 6, big: 1 }], ['ctl_toggle_resolve', 'toggle', 0.16, 0.06, { color: '#e8b04a', guard: 1 }]); },
-  helm: p => { p.push(['ctl_lever_throttle', 'lever', -0.32, 0.04, { steps: 5, big: 1, len: 0.15, color: '#5fd0c8' }], ['ctl_button_jump', 'button', -0.15, 0.06, { big: 1, color: '#e8b04a' }], ['ctl_cover_jump', 'cover', -0.15, 0.004, { w: 0.1, d: 0.115, h: 0.045 }], ['ctl_toggle_jumpspool', 'toggle', 0.0, -0.07, { color: '#e8b04a', guard: 1 }], ['ctl_toggle_evasive', 'toggle', 0.0, 0.09], ['ctl_knob_rudder', 'knob', 0.15, 0.04, { steps: 5, big: 1, range: 180 }]); },
-  engineer: p => { p.push(['ctl_knob_reactor', 'knob', -0.33, 0.07, { big: 1, steps: 9, color: '#e07a3a' }], ['ctl_button_purge', 'button', -0.33, -0.1, { color: '#d02a20', big: 1 }]); ['engines', 'weapons', 'radiators', 'sensors', 'life'].forEach((k, i) => { const x = -0.17 + i * 0.085; p.push(['ctl_slider_' + k, 'slider', x, 0.15, { steps: 5 }], ['ctl_toggle_overload_' + (i + 1), 'toggle', x, -0.09, { color: '#d84a2a', guard: 1 }]); }); },
-  tactical: p => { for (let i = 0; i < 4; i++) { const x = -0.15 + i * 0.1; p.push(['ctl_rotary_tick_' + (i + 1), 'rotary', x, 0.08, { steps: 4, range: 120 }], ['ctl_toggle_arm_' + (i + 1), 'toggle', x, -0.06, { color: '#e0504a', guard: 1 }]); } p.push(['ctl_knob_vanes', 'knob', -0.33, 0.03, { steps: 4, big: 1, range: 270, rest0: 0, color: '#5fa8d8' }]); },
-  comms: p => { p.push(['ctl_knob_freq', 'knob', -0.3, 0.04, { big: 1, range: 720, color: '#b88ae8', ticks: 9 }], ['ctl_rotary_band', 'rotary', -0.11, 0.07, { steps: 4, range: 120 }], ['ctl_toggle_jam', 'toggle', -0.11, -0.09, { color: '#d84a2a', guard: 1 }], ['ctl_button_hail', 'button', 0.02, 0.06, { color: '#e8b04a' }], ['ctl_button_respond', 'button', 0.11, 0.06, { color: '#7ed060' }], ['ctl_button_broadcast', 'button', 0.2, 0.06, { color: '#5fa8d8' }]); },
-  science: p => { p.push(['ctl_knob_sweep', 'knob', -0.3, 0.04, { big: 1, range: 270, color: '#7ed060' }], ['ctl_rotary_mode', 'rotary', -0.11, 0.07, { steps: 4, range: 120 }], ['ctl_button_scan', 'button', 0.06, 0.05, { big: 1, color: '#7ed060' }], ['ctl_button_probe', 'button', 0.2, 0.06, { color: '#e8b04a' }]); },
-};
-const LAMPS = {
-  commander: () => [1, 2, 3, 4, 5, 6].map(i => ['lmp_station_' + i, -0.1 + (i - 1) * 0.055, -0.15]),
-  helm: () => [['lmp_jump', -0.15, -0.14]], engineer: () => [1, 2, 3, 4, 5].map(i => ['lmp_overload_' + i, -0.17 + (i - 1) * 0.085, -0.155]),
-  tactical: () => [1, 2, 3, 4].map(i => ['lmp_arm_' + i, -0.15 + (i - 1) * 0.1, -0.14]), comms: () => [['lmp_signal', 0.11, -0.1]], science: () => [['lmp_scan', 0.06, -0.1]],
-};
+// Panel coordinates: x across the panel (+ = operator's right, |x| <= 0.47), z down the slope (+ = toward the operator,
+// |z| <= 0.19), y out of the surface. Controls come as ELEMENTS on a 9x3 grid of 10 cm cells (skills.js): the station's
+// base kit plus one element per learned skill, placed where the crewmember put them. Element origin = its centre on
+// the panel surface; Bryn can replace any element with el_<id>.glb.
+const INST_TILT = -0.9; // instrument faces lean back toward the operator
+export function buildElement(role, id) {
+  const E = element(role, id); if (!E) return null;
+  const g = new THREE.Group(); g.name = 'el_' + id;
+  const T = S.artTemplates['el_' + id];
+  if (T) { g.add(T.clone()); return g; }
+  // a plate under skill elements so they read as fitted later, in the station colour
+  if (E.skill) { const w = E.w * GRID.cell - 0.012, d = E.h * GRID.cell - 0.012; g.add(box(w, 0.004, d, '#4a3e34', 0, 0.002, 0)); g.add(box(w, 0.005, 0.006, ROLE_COLOR[role], 0, 0.003, d / 2 - 0.003, { emissive: ROLE_COLOR[role], emissiveIntensity: 0.3 })); }
+  for (const [n, t, x, z, o] of E.parts) { for (const f of fixtures(t, x, z, o || {})) g.add(f); g.add(ctl(n, t, x, z, o || {})); }
+  for (const [n, x, z, r] of E.lamps || []) g.add(lamp(n, x, z, r || 0.014));
+  if (E.inst) {
+    const w = E.w * GRID.cell, hold = new THREE.Group(); hold.position.set(0, 0.035, 0.005); hold.rotation.x = INST_TILT; g.add(hold);
+    g.add(box(Math.min(0.05, w * 0.5), 0.03, 0.03, '#2e2822', 0, 0.015, -0.008)); // stand
+    if (E.inst === 'gauge') {
+      const face = cyl(0.036, 0.036, 0.012, '#d8d0b8', 12); face.rotation.x = Math.PI / 2; hold.add(face);
+      const rim = cyl(0.041, 0.041, 0.016, '#6a5530', 12); rim.rotation.x = Math.PI / 2; rim.position.z = -0.003; hold.add(rim);
+      for (let i = 0; i < 5; i++) { const a = 2.1 - i * (THREE.MathUtils.degToRad(240) / 4); const tk = box(0.003, 0.008, 0.002, '#2a2420', -Math.sin(a) * 0.028, Math.cos(a) * 0.028, 0.007); tk.rotation.z = a; hold.add(tk); }
+      const n = new THREE.Group(); n.name = 'ndl_sk_' + id; n.position.z = 0.008; n.userData = { axis: 'y', range: 240, rest: 2.1 }; n.add(box(0.004, 0.03, 0.003, '#c02020', 0, 0.013, 0)); n.rotation.z = 2.1; hold.add(n);
+    } else {
+      const sw = w - 0.025, sh = 0.05;
+      hold.add(box(sw + 0.02, sh + 0.02, 0.03, '#1b1815', 0, 0, -0.012));
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ color: '#203020' })); scr.name = 'scr_sk_' + id; scr.position.z = 0.0035; hold.add(scr);
+    }
+  }
+  return g;
+}
+// mount elements onto a desk's pnl_grid by layout { id: [col, row] }
+function mountElements(desk, role, layout) {
+  const grid = desk.getObjectByName('pnl_grid'); if (!grid) return;
+  for (const id in layout) {
+    const E = element(role, id); if (!E) continue; const el = buildElement(role, id); if (!el) continue;
+    const c = cellCenter(layout[id][0], layout[id][1], E.w, E.h); el.position.set(c.x, 0, c.z); grid.add(el);
+  }
+}
 // prism under the sloped panel: a box whose corners are moved onto a side profile [front-bottom, front-top, back-top, back-bottom]
 // given as desk [z, y] pairs, extruded across x (avoids pulling ExtrudeGeometry into the bundle)
 function wedge(w, pts) {
@@ -121,7 +144,8 @@ function wedge(w, pts) {
   geo.computeVertexNormals(); return geo;
 }
 
-export function buildDesk(role) {
+export function buildDesk(role, layout) { const g = buildDeskShell(role); mountElements(g, role, layout || defaultPanel(role)); return g; }
+export function buildDeskShell(role) {
   const g = new THREE.Group(); g.name = 'desk_' + role;
   const col = ROLE_COLOR[role], body = '#6e5c4a', trim = '#45382c', D = DESK;
   // cabinet, desktop with a knee overhang toward the operator, role-colour edge strip facing the operator
@@ -144,11 +168,9 @@ export function buildDesk(role) {
   mkScreen('scr_aux', 0.2, 0.15, 0.3, -0.06);
   if (role === 'engineer') { const gauge = cyl(0.06, 0.06, 0.02, '#d8d0b8', 12); gauge.rotation.x = Math.PI / 2; gauge.position.set(0.3, 0.12, 0.01); scr.add(gauge); const n = new THREE.Group(); n.name = 'ndl_heat'; n.position.set(0.3, 0.12, 0.022); n.userData = { axis: 'y', range: 240 }; n.add(box(0.006, 0.05, 0.004, '#c02020', 0, 0.022, 0)); scr.add(n); n.rotation.z = 2.1; n.userData.rest = 2.1; }
   if (role === 'commander') { scr.add(box(0.2, 0.05, 0.012, '#1a1a1a', 0.3, 0.12, 0.01)); const b = new THREE.Group(); b.name = 'bar_resolve'; b.position.set(0.21, 0.12, 0.018); b.rotation.z = -Math.PI / 2; b.add(box(0.03, 0.18, 0.006, '#e8b04a', 0, 0.09, 0, { emissive: '#e8b04a', emissiveIntensity: 0.6 })); scr.add(b); }
-  // controls on the panel
-  const list = []; LAYOUT[role](list); list.push(['ctl_toggle_ready', 'toggle', 0.34, 0.07, { big: 1, color: '#7ed060' }]);
-  for (const [n, t, x, z, o] of list) { for (const f of fixtures(t, x, z, o || {})) panel.add(f); panel.add(ctl(n, t, x, z, o || {})); }
-  for (const [n, x, z] of LAMPS[role]()) panel.add(lamp(n, x, z));
-  panel.add(lamp('lmp_ready', 0.34, -0.08, 0.018));
+  // the mounting grid: elements are placed on it from the crewmember's layout (pnl_grid is the contract node)
+  const grid = new THREE.Object3D(); grid.name = 'pnl_grid'; panel.add(grid);
+  for (let i = 1; i < GRID.cols; i++) panel.add(box(0.002, 0.001, GRID.rows * GRID.cell, '#4e4136', -GRID.cols * GRID.cell / 2 + i * GRID.cell, 0.0005, 0)); // faint seams between cells
   // dice cup on the shelf at the operator's right hand; the d20 lands toward the middle. Mug on the left.
   g.add(empty('dice_spot', new THREE.Vector3(0.46, D.top, 0.25)));
   g.add(empty('dice_land', new THREE.Vector3(0.36, D.top, 0.29)));
@@ -279,7 +301,7 @@ export function initScene(canvas, settings) {
 }
 function placeDesk(role, desk) {
   const P = DESK_POS[role];
-  if (S.desks[role]) { S.scene.remove(S.desks[role]); }
+  if (S.desks[role]) { const old = S.desks[role]; S.scene.remove(old); old.traverse(o => { if (o.isMesh) { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && m.map && m.map.isCanvasTexture) m.map.dispose(); } }); }
   desk.position.set(P.x, P.y, P.z); desk.rotation.y = P.yaw; // desk -Z (its window side) faces the window (-Z world)
   S.scene.add(desk); S.desks[role] = desk;
   bindDesk(role, desk);
@@ -288,7 +310,7 @@ function placeDesk(role, desk) {
 }
 // Find named nodes and wire them up (works for placeholders and Bryn's models alike)
 function bindDesk(role, desk) {
-  S.ctl[role] = {}; S.lamps[role] = {}; S.needles[role] = {}; S.bars[role] = {};
+  S.ctl[role] = {}; S.lamps[role] = {}; S.needles[role] = {}; S.bars[role] = {}; S.minis[role] = {};
   S.hits = S.hits.filter(h => h.userData.role !== role);
   desk.updateMatrixWorld(true);
   desk.traverse(o => {
@@ -301,6 +323,11 @@ function bindDesk(role, desk) {
     else if (o.name.startsWith('lmp_')) { if (o.material) { o.material = o.material.clone(); } S.lamps[role][o.name] = o; }
     else if (o.name.startsWith('ndl_')) S.needles[role][o.name] = o;
     else if (o.name.startsWith('bar_')) S.bars[role][o.name] = o;
+    else if (o.name.startsWith('scr_sk_')) {
+      const id = o.name.slice(7), cv = document.createElement('canvas'), wide = (SKILLS[id] && SKILLS[id].w > 1); cv.width = wide ? 128 : 64; cv.height = 40;
+      const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false;
+      o.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); S.minis[role][id] = { cv, ctx: cv.getContext('2d'), tex, text: null };
+    }
     else if (o.name === 'scr_main' || o.name === 'scr_aux') {
       const main = o.name === 'scr_main'; const cv = document.createElement('canvas'); cv.width = main ? 240 : 128; cv.height = main ? 160 : 96;
       const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false;
@@ -613,7 +640,20 @@ export async function loadArt(name, buf) {
   let tris = 0; root.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
   const rep = { slot, tris: Math.round(tris), kb: Math.round(buf.byteLength / 1024), missing: [], found: [], note: '' };
   const role = slot.startsWith('desk_') ? slot.slice(5) : null;
-  if (role && REQUIRED_NODES[role]) {
+  if (role && REQUIRED_NODES[role] && root.getObjectByName('pnl_grid')) { // new contract: the desk is a shell, controls come as elements
+    for (const n of COMMON.filter(n => !n.startsWith('ctl_') && !n.startsWith('lmp_')).concat('pnl_grid')) (root.getObjectByName(n) ? rep.found : rep.missing).push(n);
+    const strip = []; root.traverse(o => { if (/^(ctl_|lmp_|hit_)/.test(o.name)) strip.push(o); }); for (const o of strip) o.parent && o.parent.remove(o);
+    S.artTemplates[slot] = root; if (S.legacy) delete S.legacy[role];
+    placeDesk(role, assembleDesk(role, S.layouts[role] || defaultPanel(role))); rep.note = 'Desk shell placed; this crewmember\'s panel mounted on pnl_grid.';
+  } else if (slot.startsWith('el_')) {
+    const id = slot.slice(3), owner = Object.keys(BASE).find(r => BASE[r][id]) || (SKILLS[id] && SKILLS[id].role);
+    const E = owner && element(owner, id);
+    if (E) for (const n of E.parts.map(p => p[0]).concat((E.lamps || []).map(l => l[0]))) (root.getObjectByName(n) ? rep.found : rep.missing).push(n);
+    S.artTemplates[slot] = root;
+    for (const r of ROLES) setDeskLayout(r, S.layouts[r] || defaultPanel(r), S.deskSig[r]);
+    rep.note = E ? 'Element used on every panel that mounts it.' : 'Unknown element id.';
+  } else if (role && REQUIRED_NODES[role]) {
+    (S.legacy = S.legacy || {})[role] = 1;
     const ph = buildDesk(role);
     for (const n of REQUIRED_NODES[role]) {
       if (root.getObjectByName(n)) { rep.found.push(n); continue; }
@@ -637,7 +677,29 @@ export async function loadArt(name, buf) {
   rep.budget = budget; rep.over = rep.tris > budget;
   S.report[slot] = rep; return rep;
 }
-export function resetDesk(role) { placeDesk(role, mergeStatic(buildDesk(role))); }
+// Rebuild a desk for the crewmember at it (their panel layout). Bryn's desk shell is used when it has pnl_grid.
+function assembleDesk(role, layout) {
+  const T = S.artTemplates['desk_' + role];
+  if (T) { const d = T.clone(); mountElements(d, role, layout); return d; }
+  return mergeStatic(buildDesk(role, layout));
+}
+export function setDeskLayout(role, layout, sig) {
+  S.layouts[role] = layout; S.deskSig[role] = sig;
+  if (S.legacy && S.legacy[role]) return; // an old-style desk file with fixed controls
+  const keep = {}; for (const n in S.ctl[role] || {}) keep[n] = S.ctl[role][n].v;
+  placeDesk(role, assembleDesk(role, layout));
+  for (const n in keep) if (S.ctl[role][n]) { S.ctl[role][n].v = keep[n]; S.ctl[role][n].shown = keep[n]; }
+}
+export function resetDesk(role) { delete S.artTemplates['desk_' + role]; if (S.legacy) delete S.legacy[role]; placeDesk(role, assembleDesk(role, S.layouts[role] || defaultPanel(role))); }
+// small instrument screens on skill elements: a short readout, redrawn only when the text changes
+export function setMini(role, id, text, col = '#7ed060') {
+  const m = S.minis[role] && S.minis[role][id]; if (!m || m.text === text) return; m.text = text;
+  const x = m.ctx, W = m.cv.width, H = m.cv.height; x.fillStyle = '#0a120c'; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(126,208,96,0.08)'; for (let y = 0; y < H; y += 3) x.fillRect(0, y, W, 1);
+  x.fillStyle = col; x.font = 'bold 13px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const [a, b] = String(text).split('\n'); if (b != null) { x.font = '10px monospace'; x.fillText(a, W / 2, 11); x.font = 'bold 14px monospace'; x.fillText(b, W / 2, 28); } else x.fillText(a, W / 2, H / 2);
+  m.tex.needsUpdate = true;
+}
 
 export function ctlScreenPos(role, name) {
   const c = S.ctl[role][name]; const p = c.obj.getWorldPosition(new THREE.Vector3()).project(S.camera);

@@ -116,3 +116,24 @@ svg.glyph{stroke:#e8d8ff;fill:#e8d8ff;stroke-width:0.55;stroke-linecap:square;ba
 .jobs .warn{color:#ffb040}.jobs .bad{color:#ff6050}.jobs.none{color:#9a9080;margin:4px 0 0}
 button.rdy.exec{background:#7a2a1a;border-color:#e0504a;color:#ffe0c0}
 @media (max-width:520px){ #flow{font-size:11px} #flow .ph .wt{display:none} }
+/* crew sheet: the control panel is the character sheet */
+#overlay.crewsheet .sheet{width:min(98vw,980px)}
+.shb{position:relative} .shb .dot,.pk{display:inline-block} .shb .dot{position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.pk{font-size:11px;color:#000;background:var(--ok);border-radius:8px;padding:0 6px;font-weight:bold}
+.shead{border-left:4px solid var(--c);padding:4px 8px;margin:6px 0;background:#0e0b08} .shead b{color:var(--c)}
+.xp{height:5px;background:#000;border:1px solid var(--edge);margin:4px 0} .xp i{display:block;height:100%;background:var(--amber)}
+.sgrid-wrap{display:flex;flex-direction:column;gap:10px}
+.pgrid{position:relative;width:100%;aspect-ratio:3/1;background:#5a4c40;border:6px solid #2a2018;border-radius:6px;box-shadow:inset 0 0 0 1px #00000060;touch-action:none;margin-top:6px}
+.pgrid>i{position:absolute;width:calc(100%/9);height:calc(100%/3);box-shadow:inset 0 0 0 1px #00000030}
+.pel{position:absolute;box-sizing:border-box;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#2e261e;border:2px solid #1a140e;border-radius:5px;overflow:hidden;color:#d8cbb0;text-align:center}
+.pel span{font-size:clamp(14px,3.6vw,22px);line-height:1} .pel small{font-size:clamp(8px,1.9vw,11px);line-height:1.05;color:#c8b898;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pel.skl{background:#3a2c1c;border-color:var(--c);box-shadow:inset 0 -3px 0 var(--c)} .pel.on{outline:2px solid var(--amber);outline-offset:-1px}
+.pgrid.ed .pel{cursor:grab} .pel.lift{opacity:.35} .pel.ghost{background:#7ed06040;border:2px dashed var(--ok);pointer-events:none;z-index:2} .pel.ghost.bad{background:#e0504a40;border-color:var(--bad)}
+.sdet{background:#0e0b08;border:1px solid var(--edge);border-radius:6px;padding:8px;margin-top:8px;font-size:13px}
+.drawer{display:flex;gap:6px;flex-wrap:wrap;min-height:20px;touch-action:none} .chip{min-height:38px;padding:4px 10px;font-size:12px} .chip.on{border-color:var(--amber)}
+.tree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.br .bn{font-size:12px;color:var(--amber);text-align:center;border-bottom:1px solid var(--edge);margin-bottom:4px}
+.sk{border:1px solid var(--edge);border-radius:6px;padding:6px;margin-bottom:6px;font-size:12px;display:flex;flex-direction:column;gap:3px} .sk b{font-size:12px} .sk small{font-size:11px}
+.sk.has{border-color:var(--ok);background:#1a2a14} .sk.can{border-color:var(--amber);background:#2a1e0c} .sk.lock{opacity:.55} .sk em{color:var(--ok);font-style:normal;font-size:11px} .sk button{min-height:34px;padding:4px}
+@media (orientation:landscape) and (min-width:700px){.sgrid-wrap{flex-direction:row}.sleft{flex:1.25;min-width:0}.sright{flex:1;min-width:0}}
+@media (max-width:520px){.tree{grid-template-columns:1fr}.br{display:flex;flex-direction:column}}

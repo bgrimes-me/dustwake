@@ -30,6 +30,19 @@ const { chromium } = require('playwright');
   console.log('host sees', await H.evaluate(() => JSON.stringify({ plot: __dw.G.run.map.plot, ready: __dw.G.run.ready })));
   await H.evaluate(() => __dbg.dispatch({ type: 'execute' })); await H.waitForTimeout(1500);
   console.log('guest sees', await C.evaluate(() => JSON.stringify({ mode: __dw.G.run.mode, jumps: __dw.G.run.jumps })));
+  // the panel is the character sheet: the guest (Helm) learns a skill and moves it; the host's save and 3D desk follow
+  await H.evaluate(() => { for (const c of __dw.G.roster) { c.level = Math.max(c.level, 2); } __dw.dirty++; }); await H.waitForTimeout(600);
+  if (await C.evaluate(() => __dw.G.run.mode) === 'enc') await H.evaluate(() => { __dw.G.run.mode = 'map'; __dw.dirty++; });
+  await C.waitForTimeout(500);
+  await C.evaluate(() => document.querySelector('[data-x="sheet"]').click()); await C.waitForTimeout(300);
+  await C.evaluate(() => document.querySelector('[data-learn="hlm_burner"]').click()); await C.waitForTimeout(800);
+  const hid = await C.evaluate(() => __dw.G.run.seats.helm);
+  await C.evaluate(id => { const c = __dw.G.roster.find(c => c.id === id); const p = { ...c.panel, hlm_burner: [6, 0] }; __dbg.dispatch({ type: 'panel', id, panel: p }); }, hid); await C.waitForTimeout(1000);
+  console.log('host helm panel', await H.evaluate(id => { const c = __dw.G.roster.find(c => c.id === id); return JSON.stringify({ skills: c.skills, burner: c.panel && c.panel.hlm_burner, desk: !!__dbg.S.ctl.helm.ctl_sk_hlm_burner }); }, hid));
+  // the guest may not rewire the Commander (the host's seat)
+  await C.evaluate(() => { const id = __dw.G.run.seats.commander; __dbg.dispatch({ type: 'panel', id, panel: {} }); __dbg.dispatch({ type: 'learn', id, sk: 'cmd_rally' }); }); await C.waitForTimeout(600);
+  console.log('host commander untouched', await H.evaluate(() => { const c = __dw.G.roster.find(c => c.id === __dw.G.run.seats.commander); return JSON.stringify({ skills: c.skills }); }));
+  console.log('guest desk has burner', await C.evaluate(() => !!__dbg.S.ctl.helm.ctl_sk_hlm_burner));
   await C.screenshot({ path: '/tmp/dw-mpC.png' }); await H.screenshot({ path: '/tmp/dw-mpH.png' });
   await b.close();
 })();

@@ -1,8 +1,9 @@
 // Game state, run generation, sector map, encounters, ports, contracts, mining, and the action reducer.
 // The host owns G and applies actions; clients receive snapshots. Everything in G is plain JSON.
+import { SKILLS, learn as learnSkill, sanitizePanel, ensureSheet, mounted, aiLearn } from './skills.js';
 import { makeRng, rnext, rint, rpick, rchance, rshuffle, rweighted, clamp, uid } from './util.js';
 import { SPECIES, GIVER_TITLES, PERSONAS, CHAINS, CONTRACT_POOL, ROLES, ROLE_NAME, REQUIRED, STAKES, FACTION_KINDS, FNAME, NODE_TYPES, ENCOUNTERS, WEAPONS, MODULES, GRADES, CONTRACT_TYPES, COMPLICATIONS, HULLS, FILLER_RUMORS, COMPONENTS, COMP_NAME } from './data.js';
-import { newCrew, crewAt, crewById, shipCrew, check, log, pushEv, stress, stressAll, injure, injureRandom, kill, facByRef, changeAtt, addDeed, rumorsFor, gainXp, LEVELS } from './rules.js';
+import { newCrewSkilled as newCrew, refreshSk, skOn, skVal, crewAt, crewById, shipCrew, check, log, pushEv, stress, stressAll, injure, injureRandom, kill, facByRef, changeAtt, addDeed, rumorsFor, gainXp, LEVELS } from './rules.js';
 import { getLang, render, parse, sameT, genClues, learn, genDeduce, pickOf, deduceSolved, MODES, ADJ, LANGS, WORDS } from './puzzles.js';
 import { startCombat, resolveCombat, endCombatWon, resetPlans, aiCombat, aiEngineer, cargoShock, power, effPower, planPath, maxSteps, enemyPlans } from './combat.js';
 
@@ -13,12 +14,12 @@ export function newGame() { return { v: SAVE_V, created: Date.now(), roster: [],
 
 export function defaultPlans() {
   return {
-    commander: { order: 0, reroll: 0, cover: 0, choice: null },
-    helm: { throttle: 2, rudder: 0, evasive: 0, spool: 0, jump: 0, path: [], dest: null, cover: 0, plot: null },
-    engineer: { reactor: 6, power: { eng: 2, wep: 1, rad: 2, sen: 0, life: 1 }, overload: [0, 0, 0, 0, 0], purge: 0, repair: null },
-    tactical: { w: [{ armed: 0, tick: 2 }, { armed: 0, tick: 3 }, { armed: 0, tick: 4 }, { armed: 0, tick: 4 }], target: null, comp: null, face: 0 },
-    comms: { freq: 0.5, band: 0, jam: 0, hail: 0, reply: [] },
-    science: { sweep: 0.5, mode: 0, scan: 0, probe: 0, target: null },
+    commander: { order: 0, reroll: 0, cover: 0, choice: null, sk: {} },
+    helm: { throttle: 2, rudder: 0, evasive: 0, spool: 0, jump: 0, path: [], dest: null, cover: 0, plot: null, sk: {} },
+    engineer: { reactor: 6, power: { eng: 2, wep: 1, rad: 2, sen: 0, life: 1 }, overload: [0, 0, 0, 0, 0], purge: 0, repair: null, sk: {} },
+    tactical: { w: [{ armed: 0, tick: 2 }, { armed: 0, tick: 3 }, { armed: 0, tick: 4 }, { armed: 0, tick: 4 }], target: null, comp: null, face: 0, sk: {} },
+    comms: { freq: 0.5, band: 0, jam: 0, hail: 0, reply: [], sk: {} },
+    science: { sweep: 0.5, mode: 0, scan: 0, probe: 0, target: null, sk: {} },
     props: {}, // proposals in encounters: role -> option index
   };
 }
@@ -57,6 +58,7 @@ export function newRun(G, seed) {
     if (!c) { c = newCrew(rng, r); G.roster.push(c); } else free.splice(free.indexOf(c), 1);
     run.seats[r] = c.id; c.runs++; c.stress = 0;
   }
+  refreshSk(G);
   genGivers(run);
   genSector(run);
   log(run, `The ${run.shipName} reaches the edge of the Reach with an empty hold.`, 'story');
@@ -113,19 +115,26 @@ export function aiHelmPlot(run) {
   if (best) { M.plot = best.n; run.plans.helm.plot = best.n; }
 }
 export function canJump(run, to) { return run.mode === 'map' && neighbors(run, run.map.cur).includes(to); }
-export function doJump(G, to) {
+export function doJump(G, to, humans) {
   const run = G.run, s = run.ship;
   if (!canJump(run, to)) return;
-  if (s.fuel > 0) s.fuel--; else { s.hull -= 3; s.supplies = Math.max(0, s.supplies - 1); log(run, 'No fuel. You limp across on thrusters and prayers.', 'bad'); }
+  const lean = skOn(G, 'helm', 'hlm_chart') && (run.jumps + 1) % 3 === 0;
+  if (lean) log(run, 'A lean course off the chart table: no fuel burned.', 'good');
+  else if (s.fuel > 0) s.fuel--; else { s.hull -= 3; s.supplies = Math.max(0, s.supplies - 1); log(run, 'No fuel. You limp across on thrusters and prayers.', 'bad'); }
   if (s.supplies > 0) s.supplies--; else { stressAll(G, 2); if (rchance(run.rng, 0.3)) injureRandom(G, 'starvation rations'); log(run, 'Out of supplies. The crew goes hungry.', 'bad'); }
   run.jumps++;
   s.heat = Math.max(0, s.heat - 4);
   for (const c of s.cargo) c.stab -= GRADES[c.g].decay * 2;
-  for (const c of shipCrew(G)) { if (c.injured) { c.injured--; if (!c.injured) log(run, `${c.name} is back on their feet.`, 'good'); } if (c.traits.includes('greedy') && s.scrip < 100) stress(G, c, 1); }
+  const triage = skVal(G, 'science', 'sci_triage') && shipCrew(G).some(c => c.injured) && s.supplies > 0;
+  if (triage) s.supplies--;
+  for (const c of shipCrew(G)) { if (c.injured) { c.injured = Math.max(0, c.injured - (triage ? 2 : 1)); if (!c.injured) log(run, `${c.name} is back on their feet.`, 'good'); } if (c.traits.includes('greedy') && s.scrip < 100) stress(G, c, 1); }
   // spreading word: delayed attitude shifts
   run.pendingAtt = run.pendingAtt.filter(p => { if (p.at <= run.jumps) { changeAtt(run, run.factions[p.fi], p.n, false); return false; } return true; });
   // contract deadlines
   for (const k of run.contracts) if (!k.done && run.jumps > k.deadline) failContract(G, k, 'missed the deadline');
+  run.flags.bell = 0;
+  // crew at AI-held seats pick their own new skills on the way (humans pick on their sheet)
+  for (const r of ROLES) { const c = crewAt(G, r); if (c && c.role === r && !(humans && humans.has(r)) && aiLearn(c, run.rng)) log(run, `${c.name} rewires the ${ROLE_NAME[r]} panel: ${c.skills.map(k => SKILLS[k].name).slice(-1)[0]}.`, 'info'); }
   pushEv(run, { k: 'jump' });
   arrive(G, to);
 }
@@ -441,7 +450,9 @@ function resolveMining(G) {
   M.coil += coilP - 1 - (P.engineer.purge ? 4 : 0) - Math.floor(s.cool / 2);
   M.coil = Math.max(0, M.coil);
   if (P.engineer.purge) lines.push('Coil vented.');
-  const got = coilP * match * steady * M.rich * (1 + s.coilBonus) * 14;
+  const tune = skVal(G, 'science', 'sci_tuner');
+  if (tune) M.coil += Math.round(tune);
+  const got = coilP * match * steady * M.rich * (1 + s.coilBonus) * 14 * (1 + 0.3 * tune);
   M.yield += got;
   lines.push(`Yield +${Math.round(got)} (pocket match ${Math.round(match * 100)}%, ${steady === 1 ? 'holding steady' : 'drifting'}). Coil heat ${M.coil}/10.`);
   while (M.yield >= 30 && s.cargo.length < s.cargoCap) {
@@ -634,7 +645,7 @@ function portAct(G, a) {
   const pay = n => { if (s.scrip < n) { log(run, 'Not enough scrip.', 'info'); return false; } s.scrip -= n; return true; };
   switch (a.what) {
     case 'buy': { const caps = { fuel: s.fuelMax, supplies: 20, parts: 12, probes: 5, coolant: 4 }; s.coolant = s.coolant || 0; if (s[a.item] >= caps[a.item]) return; if (pay(P.prices[a.item])) s[a.item]++; break; }
-    case 'sell': { const i = s.cargo.findIndex(c => c.g === a.g && !c.k); if (i < 0) return; const c = s.cargo[i]; const v = Math.round(P.sell[a.g] * (0.5 + c.stab / 200)); s.scrip += v; s.cargo.splice(i, 1); break; }
+    case 'sell': { const i = s.cargo.findIndex(c => c.g === a.g && !c.k); if (i < 0) return; const c = s.cargo[i]; const v = Math.round(P.sell[a.g] * (0.5 + c.stab / 200) * (skOn(G, 'science', 'sci_assay') ? 1.15 : 1)); s.scrip += v; s.cargo.splice(i, 1); break; }
     case 'refine': { const i = s.cargo.findIndex(c => (c.g === 'crude' || c.g === 'raw') && !c.k); if (i < 0 || !P.refine) return; if (pay(P.refine)) { s.cargo[i] = { g: 'refined', stab: 95 }; } break; }
     case 'repair': { if (s.hull >= s.hullMax) return; if (pay(P.prices.repair)) s.hull = Math.min(s.hullMax, s.hull + 3); break; }
     case 'fix': { const ck = a.comp; if (s.comps[ck] >= 2) return; if (pay(P.prices.repair * 3)) s.comps[ck] = 2; break; }
@@ -684,6 +695,9 @@ export function aiPlan(G, humans, roles = ROLES) {
     else if (r === 'helm' && run.mode === 'map' && run.map.plot == null) aiHelmPlot(run);
   }
   if (run.mode === 'combat' && !humans.has('engineer')) aiEngineer(G);
+  const sk = r => run.plans[r].sk || (run.plans[r].sk = {});
+  if (!humans.has('commander')) sk('commander').cmd_poker = 1;
+  if (!humans.has('science')) { sk('science').sci_triage = shipCrew(G).some(c => c.injured) && run.ship.supplies > 3 ? 1 : 0; if (run.mode === 'mine') sk('science').sci_tuner = run.mine.coil < 6 ? 0.7 : 0; }
 }
 function aiMine(G, r) {
   const run = G.run, P = run.plans, M = run.mine;
@@ -746,7 +760,8 @@ export function aiCommanderChoose(G, humans) {
 
 // ---------------- the reducer ----------------
 // a: action; ctx: { humans:Set<role>, by: role of acting player or null(host/system) }
-export function act(G, a, ctx) {
+export function act(G, a, ctx) { const r = actInner(G, a, ctx); refreshSk(G); return r; }
+function actInner(G, a, ctx) {
   const run = G.run;
   switch (a.type) {
     case 'plan': { // generic plan field change from a station control
@@ -771,12 +786,29 @@ export function act(G, a, ctx) {
       run.seats[a.st] = a.id; return;
     }
     case 'dismissEnding': if (run) run.ending = null; return;
+    case 'learn': { // spend a skill pick: the skill's control is mounted on the first free spot of the panel
+      const c = crewById(G, a.id); if (!c || (run && run.mode === 'combat')) return; ensureSheet(c);
+      if (learnSkill(c, a.sk)) { if (run) log(run, `${c.name} learns ${SKILLS[a.sk].name}${mounted(c, a.sk) ? '' : ' (no room on the panel: it waits in the drawer)'}.`, 'good'); }
+      return;
+    }
+    case 'panel': { // rearrange a crewmember's panel (outside of fights)
+      const c = crewById(G, a.id); if (!c || (run && run.mode === 'combat')) return; ensureSheet(c);
+      const p = sanitizePanel(c, a.panel); if (p) c.panel = p; return;
+    }
+    case 'skill': { // instant skill controls outside the turn (the Commander's mess bell)
+      if (!run || a.sk !== 'cmd_bell' || !skOn(G, 'commander', 'cmd_bell')) return;
+      if (run.mode === 'combat' || run.flags.bell) { pushEv(run, { k: 'text', text: run.mode === 'combat' ? 'Not in the middle of a fight.' : 'The bell already rang this jump.' }); run.ev = run.evq; run.evq = []; run.evseq++; return; }
+      run.flags.bell = 1; for (const c of shipCrew(G)) stress(G, c, -2);
+      log(run, 'The mess bell rings. Coffee, a hand of cards, a breath.', 'good');
+      pushEv(run, { k: 'text', text: 'Mess bell: every crewmember sheds 2 stress.' }); run.ev = run.evq; run.evq = []; run.evseq++; return;
+    }
   }
 }
 
 function setPlan(G, st, key, val) {
   const run = G.run, P = run.plans[st], s = run.ship;
   const path = key.split('.');
+  if (path[0] === 'sk') { P.sk = P.sk || {}; if (!SKILLS[path[1]] || SKILLS[path[1]].role !== st) return; }
   let o = P; for (let i = 0; i < path.length - 1; i++) o = o[path[i]];
   const k = path[path.length - 1];
   // validation per field
@@ -786,21 +818,21 @@ function setPlan(G, st, key, val) {
     P.reactor = clamp(Math.round(P.reactor), 2, 10);
     for (const b in P.power) P.power[b] = clamp(Math.round(P.power[b]), 0, 4);
   }
-  if (st === 'helm' && run.mode === 'combat' && (key === 'dest' || key === 'throttle' || key === 'evasive' || key === 'spool')) replotHelm(run);
+  if (st === 'helm' && run.mode === 'combat' && (key === 'dest' || key === 'throttle' || key === 'evasive' || key === 'spool' || key === 'sk.hlm_burner')) replotHelm(run);
   if (st === 'helm' && key === 'throttle') P.throttle = clamp(Math.round(P.throttle), 0, 4);
   if (st === 'comms' && key === 'reply') P.reply = (Array.isArray(val) ? val : []).slice(0, 3).map(v => clamp(v | 0, 0, 11));
 }
 export function replotHelm(run) {
   const P = run.plans.helm, me = run.combat.ships[0];
   if (!P.dest) { P.path = []; return; }
-  P.path = planPath(me, me.facing, P.dest, Math.min(P.throttle, 4));
+  P.path = planPath(me, me.facing, P.dest, Math.min(P.throttle, 4) + (skVal({ run }, 'helm', 'hlm_burner') ? 1 : 0));
 }
 
 function execute(G, ctx) {
   const run = G.run; if (!run) return;
   ctx.humans && aiPlan(G, ctx.humans);
   run.evq = [];
-  if (run.mode === 'map') { if (run.map.plot != null) doJump(G, run.map.plot); }
+  if (run.mode === 'map') { if (run.map.plot != null) doJump(G, run.map.plot, ctx.humans); }
   else if (run.mode === 'enc') { if (run.enc.done) finishEncounter(G); else { if (!ctx.humans.has('commander')) aiCommanderChoose(G, ctx.humans); resolveEncounter(G); } }
   else if (run.mode === 'mine') resolveMining(G);
   else if (run.mode === 'combat') {

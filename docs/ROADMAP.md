@@ -10,6 +10,18 @@ What each pass delivers, and what is planned next. Update this file at the end o
 - Detailed placeholders and starter files for the trading post, refinery rig, settlement hab, a new military picket station and the derelict.
 - Still to do: combat ships are small at fight range in the look-out view (a zoom toward the target would help); glTF clips on set pieces; caller portraits.
 
+## Pass 3 (2026-12-11): the control panel is the character sheet
+
+Ben: *"Your control panel is your character sheet. Every new skill you get is an element you can place, rearrange. Screens, knobs, dials, levers."* Full design in design doc 8.4.
+- **Panels are grids of elements**: 9x3 cells of 10 cm. Each station's base kit is a set of elements (the Execute lever and cover, the throttle, each power bus with its overload switch, each weapon's tick dial and arm switch, and so on), all movable.
+- **36 skills**, six per role in three branches (Commander: Marshal, Dealer, Shepherd; Helm: Ace, Smuggler, Navigator; Engineer: Stoker, Tinker, Coolhand; Tactical: Gunslinger, Artillerist, Warden; Comms: Talker, Codebreaker, Spook; Science: Analyst, Medic, Prospector). One per level. Each adds a physical control: active ones are buttons, switches, levers and knobs you work each turn (some once per fight); passive ones are gauges and small screens with a live reading and a standing bonus. Each has a status lamp.
+- **The crew sheet editor** (◫ in the top bar): drag elements on a top-down map of the panel, tap to read, stow skills in the drawer or mount them, learn from the branch tree. Portrait and landscape layouts, touch and mouse. The 3D desk rebuilds live. Locked mid-fight. Crewmates' sheets open read-only.
+- **Per crewmember, in the save**: `skills` and `panel` on each roster entry, through save codes and across runs until death. Old saves migrate with picks waiting.
+- **Seen by crewmates**: every desk shows the panel of the crewmember sitting at it; multiplayer snapshots carry it; skill effects print in the ticker.
+- **AI crew** pick and mount their own skills on jumps and work the skill controls in fights.
+- **Art contract v3.0**: desks are shells with a `pnl_grid` empty; 68 element files (`el_<id>.glb`) for Bryn, exported as starters; the Art Lab loads both live.
+- All-AI sim (40 runs, two batches each): average sector reached about 4.5 with skills against about 3.7 before, fewer crew deaths. Veteran crews are noticeably stronger, as intended.
+
 ## Pass 2 (2026-12-10): content depth, heat combat, clarity, detailed placeholders
 
 **Content**
@@ -85,7 +97,7 @@ What each pass delivers, and what is planned next. Update this file at the end o
 - **Content depth** (after pass 2): about 110 encounters and 8 stakes. Still room for more echo chains, faction-specific events and conflicting-contract dilemmas.
 - **Combat balance** (after pass 2): the all-AI sim loses about a fifth of fights; AI gunners rarely land long-range kinetic rounds. Human crews should do better; tune after playtests.
 - **Tutorial**: the turn-flow strip and tooltips explain the controls, but there is no guided first fight yet.
-- **Crew**: no talent trees, cross-training or per-player crew claiming (players operate seats; crew stay at their seats).
+- **Crew** (after pass 3): skill trees live on the panel. Still no cross-training or per-player crew claiming (players operate seats; crew stay at their seats). Skill balance is first-pass: tune after playtests.
 - **Tactical icons** on screens are triangles, not silhouettes from ship models.
 - **Ship progression**: modules and weapons only; no hull upgrades.
 - **Multiplayer**: tested host plus one guest in two browser contexts on one machine. Not yet tested across real phones on mobile data. No TURN server, so some carrier networks will fail to connect. No QR code yet. No reconnect-by-profile after a drop.

@@ -1,9 +1,9 @@
 # Dustwake: Asset Spec for Bryn (3D)
 
-From Ben and Claude. Version 2.4, 2026-12-10. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today. 2.3 makes the code placeholders your starting primitives: it fixes the Blender axis note (front is -Y, not +Y), names control axes in Blender terms with fixed motion directions (3.1), adds the reference desk layout and the starter `.glb` files (3.6), and turns the panels to slope toward the operator. **2.4 (pass 2)**: no shields in this setting any more. Ships shed heat through **radiators**, so `ctl_slider_shields` is now `ctl_slider_radiators`, `ctl_knob_shields` is now `ctl_knob_vanes` (radiator vane facing) and `cmp_shields` is now `cmp_radiators`. The placeholders are now detailed reference models (desk personalities, bridge room, chair, eight ships with radiator panels, torpedoes, seven new set pieces, four dice cups), all exported as starter files. New slots are in section 10.
+From Ben and Claude. Version 3.0, 2026-12-11. Replaces the sprite-based v1. 2.1 added the frost-cage gold-rush assets (section 5.10). 2.2 syncs the spec with the first playable build: a resolve switch on the Commander desk, a `seat_operator` empty on every desk, new set-piece slots, and section 10, the full list of slots the build loads today. 2.3 makes the code placeholders your starting primitives: it fixes the Blender axis note (front is -Y, not +Y), names control axes in Blender terms with fixed motion directions (3.1), adds the reference desk layout and the starter `.glb` files (3.6), and turns the panels to slope toward the operator. **2.4 (pass 2)**: no shields in this setting any more. Ships shed heat through **radiators**, so `ctl_slider_shields` is now `ctl_slider_radiators`, `ctl_knob_shields` is now `ctl_knob_vanes` (radiator vane facing) and `cmp_shields` is now `cmp_radiators`. The placeholders are now detailed reference models (desk personalities, bridge room, chair, eight ships with radiator panels, torpedoes, seven new set pieces, four dice cups), all exported as starter files. New slots are in section 10. **3.0 (pass 3): the control panel is the character sheet.** Players now place and rearrange every control on their panel, and each skill a crewmember learns adds a new control. So a desk file is now a **shell** with a `pnl_grid` empty, and every control group is its own small **element** file (`el_<id>.glb`) that the game mounts on that grid. Read the new section 3.7; the element list is in section 4 and the slots in section 10.
 We're following your lead: the game is **real-time 3D** (Three.js in the browser). Your crunchy look comes from rendering the scene at a low resolution and scaling it up with hard pixels, plus nearest-filtered low-res textures, exactly like your chair renders. You make models; the game lights, renders and animates them.
 
-**Short version:** please start with **Tier 0** (section 6). That's the bridge room, the Commander, Helm and Engineer desks with their controls, the control kit, the player ship, one enemy, and a sky. With those, the game looks like itself.
+**Short version:** please start with **Tier 0** (section 6). That's the bridge room, the Commander, Helm and Engineer desk shells and their base elements (3.7), the control kit, the player ship, one enemy, and a sky. With those, the game looks like itself.
 
 ---
 
@@ -110,17 +110,17 @@ So that portrait works, **keep every `ctl_` and `scr_main` inside a central zone
 - Model the CRT housing around them as normal geometry.
 
 ### 3.6 Reference desk layout and starter files
-The code placeholders are meant as your primitives: same names, pivots, custom properties and proportions the game expects. **Starter files**: `art/placeholders/` in the repo (also in the project folder): `desk_commander.glb` ... `desk_science.glb`, `bridge.glb`, `chair_1.glb`, `prop_dicecup_1.glb` ... `_4`, `prop_mug.glb`, `canister_frostcage.glb`, the eight `ship_*.glb` (with `ship_hauler`), `proj_torpedo.glb`, `proj_slug.glb` and the seven new `setpiece_*.glb`. Import one with File > Import > glTF 2.0 and model over it; every `ctl_`, `lmp_`, `scr_`, `cam_` and empty is already named and placed, with its custom properties set. Change shapes and styling freely; keep the names, the hinge/pivot points and the directions in 3.1.
+The code placeholders are meant as your primitives: same names, pivots, custom properties and proportions the game expects. **Starter files**: `art/placeholders/` in the repo (also in the project folder): `desk_commander.glb` ... `desk_science.glb` (v3.0: shells with `pnl_grid`, no controls), the 68 `el_*.glb` control elements (3.7), `bridge.glb`, `chair_1.glb`, `prop_dicecup_1.glb` ... `_4`, `prop_mug.glb`, `canister_frostcage.glb`, the eight `ship_*.glb` (with `ship_hauler`), `proj_torpedo.glb`, `proj_slug.glb` and the seven new `setpiece_*.glb`. Import one with File > Import > glTF 2.0 and model over it; every `ctl_`, `lmp_`, `scr_`, `cam_` and empty is already named and placed, with its custom properties set. Change shapes and styling freely; keep the names, the hinge/pivot points and the directions in 3.1.
 
 Desk proportions the cameras are framed for (metres, Blender axes, origin on the floor at the desk's centre):
 
 | Part | Placeholder |
 |---|---|
 | Desk top | 1.10 wide, 0.64 deep, top surface at 0.76 high. The cabinet below is 1.04 x 0.50 and set back so knees fit under the operator's edge |
-| Control panel | 0.84 wide, 0.38 along the slope, sloped **17 degrees, low edge toward the operator** and rising toward the screens (so it faces the operator). Low edge 1.5 cm above the desk top at y = -0.20; high edge at y = +0.16 |
+| Control panel | 0.94 wide (v3.0; was 0.84), 0.38 along the slope, with the 0.9 x 0.3 m mounting grid (`pnl_grid`) centred on it, sloped **17 degrees, low edge toward the operator** and rising toward the screens (so it faces the operator). Low edge 1.5 cm above the desk top at y = -0.20; high edge at y = +0.16 |
 | Screen riser | 1.04 wide, 0.12 deep, 0.56 tall, behind the panel (y = +0.18 to +0.30). Screens tilted back 8 degrees for reading |
 | `scr_main` / `scr_aux` | 0.45 x 0.30 centred 1.08 high, 8 cm left of centre / 0.20 x 0.15 to its right. Engineer's heat gauge and Commander's resolve bar sit above `scr_aux` |
-| Ready switch | Right end of the panel on every desk (x = +0.34), `lmp_ready` just behind it |
+| Ready switch | Defaults to the right end of the panel on every desk (grid column 9), `lmp_ready` just behind it; players can move it |
 | Main actions | Left of centre: in landscape the game's decision panel covers the right third of the view, so Execute, Jump, throttle and the like live on the left |
 | Front shelf | The 13 cm strip of desk top between the panel and the operator's edge: `dice_spot` at its right end (x = +0.46), `dice_land` 10 cm toward the middle; a mug at the left end |
 | `seat_operator` | On the floor 0.62 m in front of the desk centre (-Y) |
@@ -128,7 +128,68 @@ Desk proportions the cameras are framed for (metres, Blender axes, origin on the
 
 Guarded switches (overloads, arm switches, jammer, resolve, jump spool) have two guard rails either side of the bat. Knobs and rotaries with click steps have tick marks around them on the panel; those, bezels, slots and rails are separate non-`ctl_` objects.
 
+### 3.7 Panels are character sheets: desk shells and elements (v3.0)
+Ben's pillar: *your control panel is your character sheet*. Every crewmember owns a layout of their station's panel. Each skill they learn adds a physical control (a knob, lever, button, switch, a little gauge or screen), and the player drags controls around to arrange the panel how they like. Crewmates see each other's panels on their desks.
+
+What that means for files:
+- **Desk shell** (`desk_<role>.glb`): cabinet, panel surface, screen riser, screens, dressing, cameras, dice and seat empties, exactly as before, but **no `ctl_` controls or their lamps**. Add one empty, **`pnl_grid`**, at the centre of the panel's top surface: its local Z (Blender) points out of the panel, -Y toward the operator, +X to the operator's right. The game mounts elements under it. If an old desk file still has `ctl_` nodes and a `pnl_grid`, the game strips them; a desk with no `pnl_grid` is treated as an old fixed-layout desk.
+- **The grid**: 9 columns by 3 rows of **10 cm cells** (0.9 m by 0.3 m) centred on `pnl_grid`. The panel itself is now 0.94 m wide (was 0.84) so the grid fits with a lip. Faint seams between cells are fine; players see the grid in the layout editor.
+- **Elements** (`el_<id>.glb`): one file per control group, origin at the **centre of its footprint on the panel surface**, same Blender axes as `pnl_grid`. A footprint is 1x1, 1x2, 2x1, 2x2 or 1x3 cells (section 4), so keep everything inside it (a few mm of overhang for a knob skirt is fine). Inside: the same `ctl_`, `lmp_`, `ndl_` names and custom properties as before (3.1, 3.2), plus bezels, slots, guards and tick marks as plain meshes. An element is the same on every panel that mounts it, so model it once.
+- **Skill elements** carry a small fitted plate in the station colour and a status lamp `lmp_sk_<id>` (green = set this turn, amber = ready, dark = spent this fight). Their controls are named `ctl_sk_<id>`. **Instrument skills** (gauges and small screens) have no control: a gauge has a needle `ndl_sk_<id>` (sweeps clockwise from its zero, 240 degrees, like `ndl_heat`), a screen has a glass `scr_sk_<id>` with UVs 0..1 (the game draws a short readout, 64x40 px, 128x40 for 2-wide). Lean their faces back toward the operator.
+- The starter files now include the six desk shells and all 68 elements (32 base, 36 skills) (`art/placeholders/el_*.glb`). The Art Lab checks each element for its node names.
+
 ## 4. Desk control lists
+
+**From v3.0 the controls below come as elements** (3.7). Base elements, with footprint (columns x rows) and contents:
+
+| Desk | Element (`el_<id>`) | Size | Contents |
+|---|---|---|---|
+| every desk | `ready` | 1x2 | `ctl_toggle_ready` (big), `lmp_ready` behind it |
+| Commander | `exec` | 2x2 | `ctl_lever_execute` + `ctl_cover_execute` (the hood covers the whole lever) |
+| | `orders` | 2x2 | `ctl_rotary_orders` (6 steps) |
+| | `resolve` | 1x1 | `ctl_toggle_resolve` (guarded) |
+| | `board` | 3x1 | `lmp_station_1` ... `_6` in a row |
+| Helm | `throttle` | 1x2 | `ctl_lever_throttle` (5 steps) |
+| | `jump` | 1x2 | `ctl_button_jump` (big) under `ctl_cover_jump`, `lmp_jump` behind |
+| | `spool`, `evasive` | 1x1 each | `ctl_toggle_jumpspool` (guarded), `ctl_toggle_evasive` |
+| | `rudder` | 2x2 | `ctl_knob_rudder` (big, 5 steps, 180 degrees) |
+| Engineer | `reactor` | 2x2 | `ctl_knob_reactor` (big, 9 steps) |
+| | `purge` | 1x1 | `ctl_button_purge` (big red) |
+| | `bus_engines`, `bus_weapons`, `bus_radiators`, `bus_sensors`, `bus_life` | 1x3 each | `ctl_slider_<bus>` at the near end, `ctl_toggle_overload_<1..5>` (guarded) at the far end, `lmp_overload_<n>` beyond it |
+| Tactical | `vanes` | 2x2 | `ctl_knob_vanes` (big, 4 steps) |
+| | `weapon_1` ... `weapon_4` | 1x2 each | `ctl_rotary_tick_<n>` (near), `ctl_toggle_arm_<n>` (guarded, far), `lmp_arm_<n>` |
+| Comms | `freq` | 2x2 | `ctl_knob_freq` (big, 720 degrees) |
+| | `band` | 1x2 | `ctl_rotary_band` (4 steps), `lmp_signal` behind |
+| | `jam`, `hail`, `respond`, `broadcast` | 1x1 each | `ctl_toggle_jam` (guarded), the three buttons |
+| Science | `sweep` | 2x2 | `ctl_knob_sweep` (big) |
+| | `mode` | 1x1 | `ctl_rotary_mode` (4 steps) |
+| | `scan` | 1x2 | `ctl_button_scan` (big), `lmp_scan` behind |
+| | `probe` | 1x1 | `ctl_button_probe` |
+
+**Skill elements** (36, six per station in three branches). All 1x1 unless noted. Control types: button, toggle (guarded where marked), lever (2 steps: off and pulled), knob, gauge (`ndl_sk_`), screen (`scr_sk_`).
+
+| Station | Branch | Skill element (`el_<id>`) | Type | Look idea |
+|---|---|---|---|---|
+| Commander | Marshal | `cmd_rally` Rally horn / `cmd_board` Battle board | button / screen 2x1 | a brass bugle button; a slate with chalk lines |
+| | Dealer | `cmd_ledger` Ledger gauge / `cmd_poker` Poker-face switch | gauge / guarded toggle | a cash-register dial; a card-suit toggle |
+| | Shepherd | `cmd_bell` Mess bell / `cmd_reserve` Resolve reserve | button / gauge | a ship's bell push; a star-badge dial |
+| Helm | Ace | `hlm_burner` Afterburner / `hlm_gyro` Attitude gyro | lever 1x2 / gauge | a short orange lever with a gate; an artificial horizon |
+| | Smuggler | `hlm_dark` Dark running / `hlm_hotspool` Spool bypass | guarded toggle x2 | a blackout switch; a red bypass switch with a wire seal |
+| | Navigator | `hlm_compass` Star compass / `hlm_chart` Chart table | gauge / screen 2x1 | a compass card; a lit chart strip |
+| Engineer | Stoker | `eng_redline` Redline valve / `eng_governor` Overload governor | knob (3 steps) / gauge | a red valve wheel; a flyball governor dial |
+| | Tinker | `eng_patch` Patch kit / `eng_jury` Jury-rig board | button / screen 2x1 | a first-aid-box button; a patch board |
+| | Coolhand | `eng_bleed` Bleed valve / `eng_sink` Heat-sink gauge | lever 1x2 / gauge | a blue pull handle; a frosted thermometer dial |
+| Tactical | Gunslinger | `tac_fan` Hammer fan / `tac_deadeye` Dead-eye sight | button / screen | a revolver-hammer button; a scope reticle screen |
+| | Artillerist | `tac_table` Range table / `tac_guide` Guidance switch | gauge / guarded toggle | a range dial; a seeker switch |
+| | Warden | `tac_flak` Flak screen / `tac_trim` Second vane set | guarded toggle / knob (4 steps) | a flak toggle; a second vane knob |
+| Comms | Talker | `com_vu` Velvet VU meter / `com_parley` Parley key | gauge / button | a VU meter; a white-flag key |
+| | Codebreaker | `com_cipher` Cipher screen / `com_tap` Signal tap | screen / toggle | a glyph readout; a wiretap switch |
+| | Spook | `com_spoof` Spoofer / `com_burst` Static burst | guarded toggle / button | a red spoof switch; a howler button |
+| Science | Analyst | `sci_scope` Long-range scope / `sci_paint` Target painter | gauge / toggle | a range-scope dial; a laser-sight switch |
+| | Medic | `sci_triage` Sickbay switch / `sci_calm` Heart monitor | toggle / gauge | a red-cross switch; a heartbeat dial |
+| | Prospector | `sci_assay` Assay screen / `sci_tuner` Coil tuner | screen 2x1 / knob (smooth) | an assay readout; a fine-tune knob |
+
+Pre-v3.0 per-desk lists, still the source of node names:
 
 Required `ctl_`/`scr_`/`lmp_` nodes per desk (ids after the prefix are fixed; layout and styling are up to you). Every desk also has `ctl_toggle_ready` (big rocker or key switch) and `lmp_ready`.
 
@@ -275,7 +336,9 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 | Slot (file name) | Status | What the game needs inside it |
 |---|---|---|
 | `bridge.glb` | live | Room shell with the window hole toward +Y in Blender (-Z in the game; the game puts the desks in a horseshoe in front of it; desk spots are fixed in code for now). Optional `lmp_alert` emissive mesh, pulsed red in combat. |
-| `desk_commander.glb` | live | Section 4 list, plus `ctl_toggle_resolve`, `cam_land`, `cam_port`, `cam_scope`, `dice_spot`, `dice_land`, `seat_operator`. |
+| `desk_commander.glb` ... `desk_science.glb` (v3.0 shells) | live (pass 3) | The desk without controls, plus `pnl_grid` (3.7), `scr_main`, `scr_aux`, `cam_land`, `cam_port`, `cam_scope`, `dice_spot`, `dice_land`, `seat_operator` (and `ndl_heat` on the Engineer, `bar_resolve` on the Commander). An old desk with fixed controls and no `pnl_grid` still loads, but then that seat's panel can't be rearranged. |
+| `el_<id>.glb` (68 elements, section 4) | live (pass 3) | One control group each, origin at the footprint centre. The Art Lab lists missing `ctl_`/`lmp_` names. Replaces that element on every panel that mounts it. |
+| `desk_commander.glb` (old fixed layout) | live | Section 4 list, plus `ctl_toggle_resolve`, `cam_land`, `cam_port`, `cam_scope`, `dice_spot`, `dice_land`, `seat_operator`. |
 | `desk_helm.glb` | live | Section 4 list plus the common empties above. |
 | `desk_engineer.glb` | live | Section 4 list (the round heat gauge's needle is `ndl_heat`, rotating on its local Z) plus the common empties. |
 | `desk_tactical.glb` | live | Section 4 list plus the common empties. |

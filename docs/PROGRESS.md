@@ -17,6 +17,28 @@ Ben asked for external encounters to be visible on the main screen, like a stars
 
 **Checks run**: new `tools/test/viewscreen.cjs` (11 encounters plus a damaged fight, portrait and landscape, no page errors); `smoke.cjs`; `node tools/sim.mjs 10`.
 
+## Pass 3: the control panel is the character sheet (2026-12-11)
+
+**Delivered**: Ben's pillar that a crewmember's station panel is their character sheet. New `src/js/skills.js` (grid, base elements, 36 skills, layouts, learning, AI picks) and `src/js/sheet.js` (the editor). Desks are now shells plus elements mounted on `pnl_grid` from the seated crewmember's layout. Details in ROADMAP.md and design doc 8.4; Bryn's spec is v3.0 (3.7, section 4, section 10).
+
+**Design decisions taken in code** (awaiting Ben's review):
+- One skill per level (levels 1 to 7 hold 0 to 6 skills), six skills per role in three branches of two; tier II needs tier I of its branch. A max-level crewmember gets all six, so the choice is order and layout, plus what to stow when the panel is full (it is for a veteran Engineer).
+- Base controls are movable but can't be stowed. Skills can be stowed; a stowed skill does nothing.
+- Skills work only at the owner's own station. Someone filling another seat gets that seat's plain kit.
+- No rewiring or learning mid-fight. AI-held crew learn on jumps; human-held seats keep their picks until the player chooses (a green dot on ◫ and a toast on level-up).
+- In multiplayer you rewire your own seat; the host may also fit out AI-held seats; solo players rewire anyone.
+- The panel widened from 0.84 to 0.94 m to fit a 9x3 grid of 10 cm cells. In landscape the right third of the panel sits under the context card, as before, so skills auto-mount from the left.
+- Passive skills are instruments with live readings (fuel, purse, stress, target, range, sensor power, hold, known glyph words) so even a passive skill is a thing on the desk that does something visible.
+
+**Checks run**
+- `node tools/sim.mjs 40`, twice with and twice without skills: depth 4.2 and 4.8 against 3.8 and 3.5; crew deaths 56 and 52 against 67 and 59.
+- New `tools/test/sheet.cjs` in landscape (844x390) and portrait (390x844): learned four Engineer skills (the fourth went to the drawer: no room), dragged a skill element with the mouse to a new cell, the save and the 3D desk followed, no page errors.
+- `tools/test/multiplayer.cjs` (extended): the guest Helm learned the Afterburner and moved it; the host's save and both 3D desks have it; the guest's attempt to rewire the host's Commander was refused.
+- `smoke.cjs` (land/helm, port/commander) and `puzzles.cjs`: pass, no page errors. Close-ups of all six desks with every skill learned (`/tmp` screenshots): elements sit on the grid, gauges sweep, mini screens read.
+- Art Lab: exported `desk_helm.glb` (shell), `el_hlm_burner.glb` and `el_throttle.glb` loaded back live with no missing nodes; the panel remounted on the loaded shell.
+
+**Not checked yet**: real phones (drag feel on small screens), balance of individual skills with human crews.
+
 ## Pass 2: content depth, heat combat, clarity, detailed placeholders (2026-12-10)
 
 Ben asked for a content depth and polish pass with detailed, accurate placeholder models; mid-pass he added the heat combat redesign, clearer controls and turn flow, horizontal dial drags and a shorter Execute lever. The full list is in ROADMAP.md (Pass 2).

@@ -10,6 +10,8 @@ import { exportSave, importSave, saveSettings, saveProfile, autosave, artPut, ar
 import { NET, hostInvite, hostAccept, guestAnswer, supported, relayHost, relayJoin, roomCode, leave, peerCount } from './net.js';
 import { sfx, unlock, A, setVolumes, music } from './audio.js';
 import { esc, fmt, clamp } from './util.js';
+import { openSheet, sheetClick } from './sheet.js';
+import { picksLeft } from './skills.js';
 
 export const UI = { overlay: null, tips: 1 };
 const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
@@ -62,7 +64,7 @@ export function showMenu(on) {
 }
 function pauseMenu() {
   openOverlay(`<h2>Paused</h2><div class="mbtns">
-  <button data-x="close">Resume</button><button data-x="log">Ship's log</button><button data-x="crew">Crew and seats</button>
+  <button data-x="close">Resume</button><button data-x="sheet">Your panel (crew sheet)</button><button data-x="log">Ship's log</button><button data-x="crew">Crew and seats</button>
   <button data-x="host">Multiplayer</button><button data-x="saves">Save code</button><button data-x="settings">Settings</button>
   <button data-x="fs">Fullscreen</button><button data-x="help">How to play</button><button data-x="quit">Quit to menu</button></div><div class="credit">${CREDIT}</div>`);
 }
@@ -78,6 +80,7 @@ export function renderHUD() {
     <div class="stat">Hull ${bar(s.hull, s.hullMax, s.hull < s.hullMax / 3 ? '#e0504a' : '#7ed060')}<span>${s.hull}/${s.hullMax}</span></div>
     <div class="stat" title="Heat replaces shields: energy hits and your own guns add it, radiators vent it each turn. Over the cap it burns hull and cracks cargo.">Heat ${bar(s.heat, s.heatCap || 14, s.heat >= (s.heatCap || 14) * 0.7 ? '#e0504a' : '#e8b04a')}<span>${s.heat}/${s.heatCap || 14}</span></div>
     <div class="chips"><span title="Scrip">$${fmt(s.scrip)}</span><span title="Fuel">⛽${s.fuel}</span><span title="Supplies">🍞${s.supplies}</span><span title="Parts">⚙${s.parts}</span><span title="Probes">◎${s.probes}</span><span title="Coolant canisters (Engineer's PURGE)">❄${s.coolant || 0}</span><span title="Cargo">▣${s.cargo.length}/${s.cargoCap}</span><span title="Resolve">★${s.resolve}</span></div>
+    <button class="ico shb" data-x="sheet" aria-label="Crew sheet: your control panel" title="Your panel is your character sheet: skills and layout">◫${(() => { const c = crewAt(G, SES.local); return c && c.role === SES.local && picksLeft(c) ? '<i class="dot"></i>' : ''; })()}</button>
     <button class="ico${SC.S.lookOut ? ' on' : ''}" data-x="view" aria-label="Look out the window" title="Look out the window (V)">◉</button><button class="ico" data-x="log" aria-label="Ship's log">≡</button>`;
   $('#crew').innerHTML = ROLES.map(r => {
     const c = crewAt(G, r), me = r === SES.local, hum = hs.has(r), who = me ? 'YOU' : hum ? (SES.players[SES.seats[r]] || { name: 'crew' }).name : 'AI';
@@ -274,7 +277,7 @@ function rosterOverlay() {
 function crewSeatsOverlay() {
   const G = SES.G, run = G.run;
   const ashore = G.roster.filter(c => !Object.values(run.seats).includes(c.id));
-  openOverlay(`<h2>Crew and seats</h2>${ROLES.map(r => { const c = crewAt(G, r); return `<div class="li"><span><b style="color:${ROLE_COLOR[r]}">${ROLE_NAME[r]}</b></span><span>${c ? crewCard(c) : '<small>empty: duties fold to another station at a penalty</small>'}</span></div>`; }).join('')}
+  openOverlay(`<h2>Crew and seats</h2>${ROLES.map(r => { const c = crewAt(G, r); return `<div class="li"><span><b style="color:${ROLE_COLOR[r]}">${ROLE_NAME[r]}</b></span><span>${c ? crewCard(c) : '<small>empty: duties fold to another station at a penalty</small>'}</span>${c ? `<button data-sheet="${r}">Panel</button>` : ''}</div>`; }).join('')}
   ${ashore.length ? `<h4>Off duty</h4>${ashore.map(c => `<div class="li"><span>${crewCard(c)}</span><span>${ROLES.map(r => `<button class="mini" data-seat="${r}" data-id="${c.id}">${ROLE_ABBR[r]}</button>`).join('')}</span></div>`).join('')}` : ''}<div class="row"><button data-x="close">Close</button></div>`);
 }
 async function savesOverlay() {
@@ -355,6 +358,7 @@ async function onClick(e) {
   unlock();
   const d = t.dataset;
   if (d.hop) { hop(d.hop); return; }
+  if (sheetClick(d)) return;
   if (d.node != null && UI.overlay === 'chart') { const run = SES.G.run; const n = +d.node; if (!neighbors(run, run.map.cur).includes(n)) return toast('Not a direct jump from here.'); dispatch({ type: 'plot', node: n }); sfx('knob'); chartOverlay(); return; }
   if (d.opt != null) { if (t.getAttribute('aria-disabled')) { sfx('deny'); return; } dispatch({ type: 'propose', st: SES.local, opt: +d.opt }); sfx('knob'); return; }
   if (d.ready != null) { const v = +d.ready; if (v) UI.tips = 0; dispatch({ type: 'ready', st: SES.local, val: v }); SC.setCtl(SES.local, 'ctl_toggle_ready', v); sfx('toggle'); return; }
@@ -405,6 +409,7 @@ async function onClick(e) {
     case 'log': logOverlay(); break;
     case 'view': SC.setLookOut(!SC.S.lookOut); SES.dirty++; renderHUD(); break;
     case 'crew': crewSeatsOverlay(); break;
+    case 'sheet': openSheet(SES.local); break;
     case 'chart': chartOverlay(); break;
     case 'help': helpOverlay(); break;
     case 'scopeback': SC.setScope(false); SES.dirty++; break;

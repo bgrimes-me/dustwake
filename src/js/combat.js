@@ -1,7 +1,8 @@
 // Combat: hex arena, simultaneous 4-tick resolution, enemy AI and crew AI planning.
 import { DIRS, hdist, hadd, angTo, angDiff, facingAngle, hitSide, rnext, rint, rpick, clamp, hkey, hround } from './util.js';
 import { HULLS, WEAPONS, COMPONENTS, COMP_NAME, ROLES } from './data.js';
-import { check, crewAt, log, pushEv, stressAll, injureRandom, facByRef, changeAtt, addDeed, gainXp, shipCrew } from './rules.js';
+import { SKILLS } from './skills.js';
+import { hasSk, skRunVal as skv, check, crewAt, log, pushEv, stressAll, injureRandom, facByRef, changeAtt, addDeed, gainXp, shipCrew } from './rules.js';
 
 export const ARENA_R = 6;
 export const TICKS = 4;
@@ -13,7 +14,7 @@ export const TICKS = 4;
 export function power(run) {
   const s = run.ship, e = run.plans.engineer;
   const dmgR = 2 - s.comps.reactor;
-  const max = Math.max(2, s.reactorMax - dmgR * 2 - (run.purged ? Math.floor(s.reactorMax / 2) : 0));
+  const max = Math.max(2, s.reactorMax + Math.round(skv(run, 'eng_redline')) - dmgR * 2 - (run.purged ? Math.floor(s.reactorMax / 2) : 0));
   const out = Math.min(e.reactor, max);
   const p = e.power, used = p.eng + p.wep + p.rad + p.sen + p.life;
   return { max, out, used, over: used > out, p, ov: e.overload };
@@ -36,21 +37,24 @@ export function demand(run) { // what each station's plan wants from the bus
 }
 export function maxSteps(run) {
   const p = effPower(run), s = run.ship;
-  let n = p.eng - (run.plans.helm.evasive ? 1 : 0) - (run.plans.helm.spool ? 1 : 0) + (run.plans.engineer.overload[0] ? 2 : 0);
-  return clamp(Math.min(n, 4 - (2 - s.comps.engines)), 0, 4);
+  const burn = skv(run, 'hlm_burner') ? 1 : 0;
+  let n = p.eng - (run.plans.helm.evasive ? 1 : 0) - (run.plans.helm.spool ? 1 : 0) + (run.plans.engineer.overload[0] ? 2 : 0) - (skv(run, 'eng_bleed') ? 1 : 0) + burn;
+  return clamp(Math.min(n, 4 + burn - (2 - s.comps.engines)), 0, 4 + burn);
 }
 // Heat shed at the end of a turn
 export function ventOf(run) {
   const p = effPower(run), s = run.ship;
-  return Math.max(0, s.cool + Math.floor(p.rad * 1.5) + (run.plans.engineer.overload[2] ? 3 : 0) - (2 - s.comps.radiators) * 2);
+  return Math.max(0, s.cool + Math.floor(p.rad * 1.5) + (run.plans.engineer.overload[2] ? 3 : 0) - (2 - s.comps.radiators) * 2 + (hasSk(run, 'eng_sink') ? 1 : 0) + (skv(run, 'eng_bleed') ? 3 : 0));
 }
 // Heat the plan will add before any hits: hot reactor, overloads, own energy guns
 export function heatPlanned(run) {
   const s = run.ship, P = run.plans, pw = power(run);
-  let h = Math.max(0, pw.out - 6) + P.engineer.overload.filter(Boolean).length;
+  let h = Math.max(0, pw.out - 6) + P.engineer.overload.filter(Boolean).length + skHeat(run);
   s.weapons.forEach((w, i) => { const W = WEAPONS[w]; if (W.kind === 'energy' && P.tactical.w[i] && P.tactical.w[i].armed) h += W.self || 0; });
   return h;
 }
+// heat added by skill controls this turn: afterburner, spool bypass, redline valve
+export function skHeat(run) { return (skv(run, 'hlm_burner') ? 2 : 0) + (skv(run, 'hlm_hotspool') && run.plans.helm.spool ? 2 : 0) + Math.round(skv(run, 'eng_redline')); }
 export const runningHot = s => s.heat >= s.heatCap * 0.7;
 
 // ---------- paths ----------
@@ -120,6 +124,7 @@ export function resetPlans(run, full) {
   P.tactical.target = P.tactical.target || null;
   P.science.scan = 0; P.science.probe = 0; P.comms.hail = 0; P.engineer.purge = 0; P.engineer.repair = null;
   P.commander.order = 0;
+  for (const r of ROLES) { const sk = P[r].sk || (P[r].sk = {}); for (const id in sk) if (SKILLS[id] && SKILLS[id].turn) sk[id] = 0; }
   if (full) { P.helm.evasive = 0; P.helm.spool = 0; P.tactical.target = null; P.tactical.comp = null; P.comms.jam = 0; }
   for (const r of ROLES) run.ready[r] = false;
 }
@@ -216,6 +221,19 @@ export function aiCombat(G, role) {
   }
   if (role === 'engineer') aiEngineer(G);
   if (role === 'commander') { P.commander.order = ROLES.indexOf('tactical'); P.commander.reroll = s.resolve >= 2 ? 1 : 0; }
+  aiSkills(G, role, foes, near);
+}
+// AI crew work the skill controls on their own panel too
+function aiSkills(G, role, foes, near) {
+  const run = G.run, C = run.combat, P = run.plans, s = run.ship, me = C.ships[0], used = C.used || {};
+  const sk = P[role].sk || (P[role].sk = {}), has = id => hasSk(run, id), hurt = s.hull < s.hullMax * 0.5;
+  const set = (id, v) => { if (has(id)) sk[id] = v; };
+  if (role === 'commander') set('cmd_rally', !used.cmd_rally && (foes.length >= 2 || hurt) ? 1 : 0), set('cmd_poker', 1);
+  if (role === 'helm') { set('hlm_dark', hdist(near, me) > 3 && !P.comms.hail ? 1 : 0); set('hlm_hotspool', P.helm.spool && s.heat < s.heatCap * 0.6 ? 1 : 0); set('hlm_burner', threatHexes(run, 'p').includes(hkey(me.q, me.r)) ? 1 : 0); }
+  if (role === 'engineer') { set('eng_patch', !used.eng_patch && hurt ? 1 : 0); set('eng_bleed', s.heat >= s.heatCap * 0.7 ? 1 : 0); set('eng_redline', s.heat < s.heatCap * 0.4 ? 1 : 0); }
+  if (role === 'tactical') { set('tac_fan', P.tactical.w[0] && P.tactical.w[0].armed && P.tactical.w[0].tick < 4 ? 1 : 0); set('tac_guide', 1); set('tac_flak', (C.proj || []).some(p => p.side === 'e' && p.homing) ? 1 : 0); set('tac_trim', (P.tactical.face + 2) % 4); }
+  if (role === 'comms') { set('com_tap', foes.some(f => !f.scanned) ? 1 : 0); set('com_spoof', 1); set('com_burst', !used.com_burst && hurt ? 1 : 0); set('com_parley', !used.com_parley && P.comms.hail ? 1 : 0); }
+  if (role === 'science') set('sci_paint', foes.some(f => f.scanned) ? 1 : 0);
 }
 export function aiEngineer(G) {
   const run = G.run, s = run.ship, E = run.plans.engineer;
@@ -239,7 +257,7 @@ export function aiEngineer(G) {
 function applyHit(G, target, hull, heat, from, comp, evs, t) {
   const run = G.run, C = run.combat;
   if (target.side === 'p') {
-    const s = run.ship, side = hitSide(C.ships[0], from), sink = side === (run.plans.tactical.face || 0);
+    const s = run.ship, side = hitSide(C.ships[0], from), T = run.plans.tactical, sink = side === (T.face || 0) || (hasSk(run, 'tac_trim') && side === Math.round((T.sk && T.sk.tac_trim) || 0));
     if (heat && sink) heat = Math.ceil(heat / 2);
     if (!heat && hull > 0) hull = Math.max(1, hull - (s.armor || 0)); // riveted plating blunts kinetic rounds
     s.heat += heat;
@@ -256,6 +274,7 @@ function applyHit(G, target, hull, heat, from, comp, evs, t) {
       if (s.hull <= 0) evs.push({ k: 'boom', t, id: 'p' });
     }
   } else {
+    if (from && from.side === 'p' && target.scanned && skv(run, 'sci_paint')) hull += 2; // Target painter
     target.heat += heat;
     evs.push({ k: 'hit', t, id: target.id, dmg: hull, heat });
     if (hull > 0) {
@@ -299,8 +318,10 @@ function headingLead(run, target, d, spd, t) {
 }
 function launch(G, shooter, target, wk, evs, t, lead) {
   const run = G.run, C = run.combat, W = WEAPONS[wk];
-  const aim = lead || (W.homing ? { q: target.q, r: target.r } : headingLead(run, target, hdist(shooter, target), W.spd, t));
+  let aim = lead || (W.homing ? { q: target.q, r: target.r } : headingLead(run, target, hdist(shooter, target), W.spd, t));
+  if (shooter.side === 'e' && skv(run, 'com_spoof')) { const d = DIRS[rint(run.rng, 0, 5)]; aim = { q: aim.q + d.q, r: aim.r + d.r }; } // Spoofer
   const p = { id: 'k' + (C.pn++), side: shooter.side, from: shooter.id, tgt: target.id, w: wk, q: shooter.q, r: shooter.r, aim, ttl: W.ttl || 1, homing: W.homing ? 1 : 0, dmg: Math.round(W.dmg * W.shots * (shooter.side === 'e' ? 0.7 + 0.12 * run.depth : 1) + (shooter.side === 'p' && run.plans.engineer.overload[1] ? W.shots : 0)) };
+  if (shooter.side === 'p' && !W.homing && skv(run, 'tac_guide')) { p.homing = 1; p.ttl = 2; p.guided = 1; } // Guidance switch
   C.proj.push(p); evs.push({ k: 'proj', t, id: p.id, q: p.q, r: p.r, w: wk, side: p.side, aq: aim.q, ar: aim.r });
   return p;
 }
@@ -315,16 +336,17 @@ function tickProjectiles(G, t, evs, pdUsed) {
     // point defense
     if (p.homing) for (const sh of C.ships) {
       if (sh.side === p.side || sh.dead || sh.fled || pdUsed[sh.id] || hdist(sh, p) > 2) continue;
-      const hasPD = sh.side === 'p' ? run.ship.weapons.some((w, i) => WEAPONS[w].pd && run.plans.tactical.w[i] && run.plans.tactical.w[i].armed) : sh.weapons.some(w => WEAPONS[w].pd);
+      const flak = sh.side === 'p' && skv(run, 'tac_flak');
+      const hasPD = sh.side === 'p' ? run.ship.weapons.some((w, i) => (WEAPONS[w].pd || flak && WEAPONS[w].kind === 'kinetic') && run.plans.tactical.w[i] && run.plans.tactical.w[i].armed) : sh.weapons.some(w => WEAPONS[w].pd);
       if (!hasPD) continue; pdUsed[sh.id] = 1;
-      if (rint(run.rng, 1, 20) >= (sh.side === 'p' ? 9 : 11)) { p.done = 1; evs.push({ k: 'pgone', t, id: p.id, shot: 1 }); evs.push({ k: 'text', t, text: `${sh.side === 'p' ? 'Our' : 'Their'} flak swats a torpedo.` }); break; }
+      if (rint(run.rng, 1, 20) >= (sh.side === 'p' ? (flak ? 7 : 9) : 11)) { p.done = 1; evs.push({ k: 'pgone', t, id: p.id, shot: 1 }); evs.push({ k: 'text', t, text: `${sh.side === 'p' ? 'Our' : 'Their'} flak swats a torpedo.` }); break; }
     }
     if (p.done) continue;
     if (p.q !== p.aim.q || p.r !== p.aim.r) continue;
     // arrived: hit whatever sits on the aim hex
     const victim = C.ships.find(s => !s.dead && !s.fled && s.side !== p.side && s.q === p.q && s.r === p.r);
     if (victim) {
-      const def = victim.side === 'p' ? 8 + (run.plans.helm.evasive ? 4 : 0) + (C.decoy ? 3 : 0) : 8 + (victim.fleeing ? 2 : 0);
+      const def = victim.side === 'p' ? 8 + (run.plans.helm.evasive ? 4 + (hasSk(run, 'hlm_gyro') ? 2 : 0) : 0) + (C.decoy ? 3 : 0) + (skv(run, 'hlm_dark') ? 3 : 0) + (C.burstNow ? 3 : 0) : 8 + (victim.fleeing ? 2 : 0) - (hasSk(run, 'tac_table') ? 1 : 0);
       const hit = rint(run.rng, 1, 20) + (W.acc || 0) >= def;
       evs.push({ k: 'pgone', t, id: p.id, hit, to: victim.id });
       if (hit) applyHit(G, victim, p.dmg, 0, C.ships.find(s => s.id === p.from) || p, null, evs, t);
@@ -355,7 +377,15 @@ export function resolveCombat(G) {
   const p = effPower(run), ov = P.engineer.overload;
   // Heat from a hot reactor and overloads
   const pw = power(run);
-  s.heat += Math.max(0, pw.out - 6) + ov.filter(Boolean).length;
+  s.heat += Math.max(0, pw.out - 6) + ov.filter(Boolean).length + skHeat(run);
+  // once-per-fight skill controls pressed this turn
+  C.used = C.used || {};
+  const once = id => { if (!skv(run, id) || C.used[id]) return false; C.used[id] = 1; return true; };
+  C.rallyNow = once('cmd_rally') ? 1 : 0; C.parleyNow = once('com_parley') ? 1 : 0; C.burstNow = once('com_burst') ? 1 : 0; const patch = once('eng_patch');
+  if (C.rallyNow) evs.push({ k: 'text', t: 0, text: 'Rally horn: every station +1 this turn.' });
+  if (C.parleyNow) evs.push({ k: 'text', t: 0, text: 'Parley: they hold their fire to listen.' });
+  if (C.burstNow) evs.push({ k: 'text', t: 0, text: 'Static burst: their gunners are half blind.' });
+  if (skv(run, 'hlm_burner')) evs.push({ k: 'text', t: 0, text: 'Afterburner lit.' });
   const hotMod = () => runningHot(s) ? -2 : 0;
   // Life support starved
   if (p.life <= 0) stressAll(G, 1);
@@ -367,12 +397,17 @@ export function resolveCombat(G) {
   C.decoy = 0;
   if (P.science.probe && s.probes > 0) { s.probes--; C.decoy = 1; evs.push({ k: 'text', t: 0, text: 'Decoy probe away.' }); for (const pr of C.proj) if (pr.side === 'e' && pr.homing && rnext(run.rng) < 0.6) { pr.aim = { q: me.q + rint(run.rng, -2, 2), r: me.r + rint(run.rng, -2, 2) }; pr.tgt = 'decoy'; } }
   C.jammed = P.comms.jam && p.sen >= (P.science.scan ? 2 : 1) ? 1 : 0;
+  if (skv(run, 'com_tap')) { // Signal tap: read a contact off its own chatter
+    const tgt = C.ships.find(x => x.side === 'e' && !x.dead && !x.fled && !x.scanned);
+    if (tgt && check(G, 'comms', ['scan'], 12, `tap ${tgt.name}`).ok) { tgt.scanned = 1; evs.push({ k: 'text', t: 0, text: `Signal tap: ${tgt.name}'s chatter gives away its weak points.` }); }
+  }
   // Hail: talk them down (an overheated crew listens harder)
-  if (P.comms.hail) {
+  if (P.comms.hail && skv(run, 'hlm_dark')) evs.push({ k: 'text', t: 0, text: 'Running dark: no hail goes out.' });
+  else if (P.comms.hail) {
     const foes = C.ships.filter(x => x.side === 'e' && !x.dead && !x.fled);
     const hurt = foes.reduce((a, f) => a + Math.min(f.hp / f.hpMax, 1 - f.heat / f.cap / 2), 0) / Math.max(1, foes.length);
     const fac = facByRef(run, C.f); const att = fac ? fac.att : 0;
-    const r = check(G, 'comms', ['talk'], C.boss ? 99 : Math.round(10 + hurt * 8 - att / 15), 'hail: stand down');
+    const r = check(G, 'comms', ['talk'], C.boss ? 99 : Math.round(10 + hurt * 8 - att / 15), 'hail: stand down', [['parley', C.parleyNow ? 3 : 0]]);
     if (r.ok) { for (const f of foes) if (f.hp < f.hpMax * 0.6 || f.heat >= f.cap * 0.8 || r.crit) { f.fled = 1; f.surrendered = 1; C.salvage += Math.round(HULLS[f.hk].loot * 0.6); evs.push({ k: 'text', t: 0, text: `${f.name} cuts its engines and surrenders cargo.` }); } if (fac && foes.some(f => f.surrendered)) addDeed(run, fac, 'spared_crew'); }
   }
   // Paths
@@ -393,7 +428,8 @@ export function resolveCombat(G) {
     // player fire
     s.weapons.forEach((wk, i) => {
       const W = WEAPONS[wk], slot = P.tactical.w[i];
-      if (!slot || !slot.armed || slot.tick !== t) return;
+      const fan = i === 0 && slot && slot.armed && skv(run, 'tac_fan') && slot.tick + 1 === t; // Hammer fan: a second shot
+      if (!slot || !slot.armed || (slot.tick !== t && !fan)) return;
       if (wepBudget < W.pow) { evs.push({ k: 'text', t, text: `${W.name}: no power.` }); return; }
       if (oneGroup && firedOne) return;
       if (s.comps.weapons === 0 && i > 0) return;
@@ -408,8 +444,9 @@ export function resolveCombat(G) {
         let lead = null; if (tgt.scanned && tgt.plan) { const arrive = Math.min(TICKS, t + Math.ceil(d / W.spd)); const lp = posAt(start[tgt.id], tgt.plan.path, arrive); lead = { q: lp.q, r: lp.r }; }
         launch(G, me, tgt, wk, evs, t, lead); evs.push({ k: 'fire', t, from: 'p', to: tgt.id, w: wk, launch: 1 }); return;
       }
-      const dc = tgt.def + (tgt.fleeing ? 1 : 0) + (d > 4 ? 1 : 0) + (comp && !tgt.scanned ? 2 : 0);
-      const r = check(G, oneGroup ? 'helm' : 'tactical', ['fire'], dc, `${W.name} at ${tgt.name}`, [['weapon', W.acc], ['sensors', Math.floor(p.sen / 2) + s.senBonus], ['evasive', P.helm.evasive ? -1 : 0], ['scanned', tgt.scanned ? 1 : 0], ['running hot', hotMod()]]);
+      if (fan) s.heat += 1;
+      const dc = tgt.def + (tgt.fleeing ? 1 : 0) + (d > 4 && !hasSk(run, 'tac_table') ? 1 : 0) + (comp && !tgt.scanned ? 2 : 0);
+      const r = check(G, oneGroup ? 'helm' : 'tactical', ['fire'], dc, `${W.name} at ${tgt.name}${fan ? ' (fanned)' : ''}`, [['weapon', W.acc], ['sensors', Math.floor(p.sen / 2) + s.senBonus], ['evasive', P.helm.evasive && !hasSk(run, 'hlm_gyro') ? -1 : 0], ['fanned', fan ? -2 : 0], ['scanned', tgt.scanned ? 1 : 0], ['running hot', hotMod()]]);
       evs.push({ k: 'fire', t, from: 'p', to: tgt.id, w: wk, hit: r.ok });
       if (r.ok) {
         const mult = r.crit ? 1.6 : 1, extra = ov[1] ? W.shots : 0;
@@ -422,13 +459,13 @@ export function resolveCombat(G) {
     for (const e of C.ships) {
       if (e.side !== 'e' || e.dead || e.fled || !e.plan) continue;
       e.weapons.forEach((wk, i) => {
-        if (e.plan.fire[i] !== t || e.fleeing) return;
+        if (e.plan.fire[i] !== t || e.fleeing || (C.parleyNow && t <= 2)) return;
         const W = WEAPONS[wk];
         if (!inArc(e, me, wk)) return;
         if (W.kind === 'energy') e.heat += W.self || 0;
         const d = hdist(e, me);
         if (W.kind === 'kinetic' && d > W.spd) { launch(G, e, me, wk, evs, t, null); evs.push({ k: 'fire', t, from: e.id, to: 'p', w: wk, launch: 1 }); return; }
-        const def = 13 + (P.helm.evasive ? 3 : 0) + (C.jammed ? 2 : 0) + (C.decoy ? 3 : 0) + (myPath.length >= 3 ? 1 : 0);
+        const def = 13 + (P.helm.evasive ? 3 + (hasSk(run, 'hlm_gyro') ? 2 : 0) : 0) + (C.jammed ? 2 : 0) + (C.decoy ? 3 : 0) + (myPath.length >= 3 ? 1 : 0) + (C.burstNow ? 3 : 0) + (d > 3 && skv(run, 'hlm_dark') ? 3 : 0);
         const roll = rint(run.rng, 1, 20) + Math.min(4, run.depth) + W.acc - (2 - e.comps.weapons) - (e.heat >= e.cap * 0.7 ? 2 : 0);
         const hit = roll >= def;
         evs.push({ k: 'fire', t, from: e.id, to: 'p', w: wk, hit });
@@ -442,20 +479,22 @@ export function resolveCombat(G) {
     if (s.hull <= 0) break;
   }
   // Overload risk
-  ov.forEach((o, i) => { if (o && rnext(run.rng) < 0.22) { const ck = ['engines', 'weapons', 'radiators', 'sensors', 'life'][i]; if (s.comps[ck] > 0) { s.comps[ck]--; evs.push({ k: 'comp', t: 4, id: 'p', comp: ck }); log(run, `${COMP_NAME[ck]} burned out from overload.`, 'bad'); } } });
+  ov.forEach((o, i) => { if (o && rnext(run.rng) < (hasSk(run, 'eng_governor') ? 0.08 : 0.22)) { const ck = ['engines', 'weapons', 'radiators', 'sensors', 'life'][i]; if (s.comps[ck] > 0) { s.comps[ck]--; evs.push({ k: 'comp', t: 4, id: 'p', comp: ck }); log(run, `${COMP_NAME[ck]} burned out from overload.`, 'bad'); } } });
   if (ov[4]) stressAll(G, -1);
   // Damage control
   if (P.engineer.repair && s.comps[P.engineer.repair] < 2) {
-    const has = s.parts > 0; const r = check(G, 'engineer', ['rig'], has ? 10 : 15, `repair ${COMP_NAME[P.engineer.repair]}`);
+    const has = s.parts > 0; const r = check(G, 'engineer', ['rig'], has ? 10 : hasSk(run, 'eng_jury') ? 12 : 15, `repair ${COMP_NAME[P.engineer.repair]}`);
     if (r.ok) { s.comps[P.engineer.repair]++; if (has) s.parts--; }
   }
   // Heat: radiators vent, coolant purges, the excess burns
   run.purged = 0;
   if (P.engineer.purge) {
-    if (s.coolant > 0) { s.coolant--; s.heat = Math.max(0, s.heat - 8); evs.push({ k: 'purge', t: 4, coolant: 1 }); }
+    if (s.coolant > 0) { s.coolant--; s.heat = Math.max(0, s.heat - (hasSk(run, 'eng_sink') ? 11 : 8)); evs.push({ k: 'purge', t: 4, coolant: 1 }); }
     else { s.heat = Math.max(0, s.heat - 5); run.purged = 1; evs.push({ k: 'purge', t: 4 }); }
   }
   s.heat = Math.max(0, s.heat - ventOf(run));
+  if (patch && s.hull > 0) { s.hull = Math.min(s.hullMax, s.hull + 4); evs.push({ k: 'text', t: 4, text: 'Patch kit: 4 hull slapped back on.' }); }
+  C.rallyNow = C.parleyNow = C.burstNow = 0;
   if (s.heat > s.heatCap) {
     const over = s.heat - s.heatCap; s.heat = s.heatCap;
     s.hull -= over; cargoShock(G, over * 6, evs, 4, true); stressAll(G, 1);
@@ -468,7 +507,7 @@ export function resolveCombat(G) {
     if (e.heat > e.cap) { const over = e.heat - e.cap; e.heat = e.cap; e.hp -= over; evs.push({ k: 'hit', t: 4, id: e.id, dmg: over, heat: 0, burn: 1 }); evs.push({ k: 'text', t: 4, text: `${e.name} is cooking: ${over} heat burns through.` }); if (rnext(run.rng) < 0.5) { const ck = rpick(run.rng, Object.keys(e.comps)); if (e.comps[ck] > 0) e.comps[ck]--; } checkFoe(run, e, evs, 4); }
   }
   // Jump spool
-  if (P.helm.spool && p.eng >= 1) C.spool++; else C.spool = 0;
+  if (P.helm.spool && p.eng >= 1) C.spool += skv(run, 'hlm_hotspool') ? 2 : 1; else C.spool = 0;
   let escaped = false;
   if (P.helm.jump && C.spool >= 2 && s.hull > 0) {
     const r = check(G, 'helm', ['fly'], 9, 'emergency jump'); if (r.ok) { escaped = true; s.fuel = Math.max(0, s.fuel - 1); cargoShock(G, 15, evs, 4, true); evs.push({ k: 'jump', t: 4 }); }
@@ -495,7 +534,7 @@ export function endCombatWon(G) {
   for (const c of shipCrew(G)) gainXp(G, c, 2);
   if (rnext(run.rng) < 0.35 && s.cargo.length < s.cargoCap) { s.cargo.push({ g: 'crude', stab: 50 + rint(run.rng, 0, 30) }); log(run, 'Recovered a crude canister from the wreck.', 'good'); }
   if (rnext(run.rng) < 0.3 && s.coolant < 4) { s.coolant++; log(run, 'Salvaged a coolant canister.', 'good'); }
-  s.resolve = Math.min(s.resolveMax, s.resolve + 1);
+  s.resolve = Math.min(s.resolveMax, s.resolve + (hasSk(run, 'cmd_reserve') ? 2 : 1));
   s.heat = Math.max(0, s.heat - 6);
   return { loot, parts };
 }
