@@ -1,6 +1,6 @@
 # Design Doc: Dustwake (working title)
 
-Living document. Update it as decisions change. Last updated 2026-12-10 (pass 2: heat replaces shields, kinetic rounds fly and can be dodged, named mission givers with chains, Comms glyph and Science bench puzzles, turn-flow and tooltip clarity).
+Living document. Update it as decisions change. Last updated 2026-12-11 (pass 3: the control panel is the character sheet, section 8.4). Before that 2026-12-10 (pass 2: heat replaces shields, kinetic rounds fly and can be dodged, named mission givers with chains, Comms glyph and Science bench puzzles, turn-flow and tooltip clarity).
 Team: Ben Grimes (design, build with Claude), Bryn Evans (all art and assets).
 Required credit line (main menu, pause menu, and save export screen):
 `2026 Bryn Evans and Ben Grimes · btgprojects · btgprojects.dev · All rights reserved · Built with Claude by Anthropic`
@@ -297,9 +297,48 @@ Selling: raw sells anywhere for little; refined sells high but only rigs make it
 
 ### 8.1 Crewmembers
 - Name, species (original), portrait, **Role** (class), **Level**, **Skills**, 1 to 2 **Traits** (one boon, one quirk), **Stress**, **Injuries**.
-- Leveling: XP per encounter. Each role has a 3-branch talent tree (e.g. Helm: Ace / Smuggler / Navigator).
+- Leveling: XP per check and per won fight. Each level gained is one skill to learn from the role's 3-branch tree (section 8.4).
 - Example traits: Steady Hands (+1 Tactical timing), Gambler (can double-or-nothing any check once per encounter), Xenophile (+2 with new species, -1 morale after killing them), Old Injury (-1 when stressed), Superstitious (dice reroll on 13s, panics near derelicts), Hothead.
 - Cross-training: a crewmember can learn a secondary role at reduced skill.
+
+### 8.4 The control panel is the character sheet (Ben, 2026-12-11)
+Ben: *"Your control panel is your character sheet. Every new skill you get is an element you can place, rearrange. Screens, knobs, dials, levers."*
+
+There is no separate stats page. A crewmember's sheet is their station's panel, and you read who they are by looking at their desk.
+- **The panel is a grid**: 9 columns by 3 rows of 10 cm cells. Every control is an **element** with a footprint (1x1 up to 2x2, the Engineer's power buses are 1x3). The station's **base kit** (Execute lever, throttle, reactor dial, sliders and so on) is always mounted but can be moved anywhere. Each learned **skill** adds one element.
+- **Skills**: six per role in three branches of two. Level up, learn one (tier II needs tier I of the same branch). A level-7 veteran has all six; anyone younger has made choices. Crew start at level 1 or 2 with zero or one skill, so most panels start nearly bare and fill up over a long career. That's the arc: a bare rookie desk becomes a crowded, personal veteran's panel, and when they die the desk goes back to bare for their replacement.
+- **Space is the constraint**: the Engineer's base kit fills 22 of 27 cells, so a veteran Engineer can't mount everything and must stow something in the **drawer** (a stowed skill does nothing). Other stations have room, but a 2x1 screen or a 1x2 lever only fits where there's a gap. Where you put things is your call: main actions where your thumb rests, instruments where you glance.
+- **Active skills are controls you work each turn** (a once-per-fight Rally horn, an Afterburner lever, a Spoofer switch, a Coil tuner knob). **Passive skills are instruments** that read something live (the Star compass reads fuel, the Dead-eye sight shows the target, the Heart monitor reads crew stress) and give a standing bonus. Every element has a status lamp: green = set this turn, amber = ready, dark = spent this fight.
+- **Skills only work at the owner's own station** with the element mounted. A crewmember filling another seat runs that seat's plain kit.
+- **The 36 skills** (effects are in code in `src/js/skills.js`, hooks in combat, jumps, mining, ports and checks):
+
+| Role | Branch I / II | Skills (tier I, tier II) |
+|---|---|---|
+| Commander | Marshal | Rally horn (button: once a fight, every station +1 this turn); Battle board (screen: orders give +3) |
+| | Dealer | Ledger gauge (+2 talk, reads the purse); Poker-face switch (first failed talk check of each scene is rerolled free) |
+| | Shepherd | Mess bell (out of a fight, once a jump: all crew -2 stress); Resolve reserve (Resolve rerolls +2, won fights give 2 Resolve) |
+| Helm | Ace | Afterburner (lever: +1 hex this turn past the cap, +2 heat); Attitude gyro (evasive +2 more, no aim penalty) |
+| | Smuggler | Dark running (switch: shots from beyond 3 hexes -3, no hailing); Spool bypass (switch: jump spools twice as fast, +2 heat a turn) |
+| | Navigator | Star compass (+2 flying, reads fuel); Chart table (every third jump burns no fuel) |
+| Engineer | Stoker | Redline valve (knob: reactor 1 or 2 past its limit, as much heat a turn); Overload governor (burnout 8% instead of 22%) |
+| | Tinker | Patch kit (button: once a fight, +4 hull); Jury-rig board (+2 repairs, no-parts fixes DC 12) |
+| | Coolhand | Bleed valve (lever: vent 3 more, one hex less); Heat-sink gauge (vent +1, purges dump 11) |
+| Tactical | Gunslinger | Hammer fan (button: weapon 1 fires again on the next tick at -2); Dead-eye sight (fire crits on 19-20) |
+| | Artillerist | Range table (no long-range penalty, flying rounds +1); Guidance switch (our slugs re-aim once like torpedoes) |
+| | Warden | Flak screen (switch: any armed kinetic gun shoots down torpedoes, 7+); Second vane set (knob: a second face takes half heat) |
+| Comms | Talker | Velvet VU meter (+2 talk, reads local attitude); Parley key (once a fight: they hold fire for ticks 1-2, hail +3) |
+| | Codebreaker | Cipher screen (+3 xeno, counts known glyph words); Signal tap (switch: each turn a scan-check off their chatter) |
+| | Spook | Spoofer (switch: their launched rounds aim one hex off); Static burst (once a fight: they are -3 to hit this turn) |
+| Science | Analyst | Long-range scope (+2 scans, reads sensor power); Target painter (switch: +2 hull on hits on scanned contacts) |
+| | Medic | Sickbay switch (injuries heal twice as fast, 1 supply a jump); Heart monitor (a quarter of crew stress never lands) |
+| | Prospector | Assay screen (frost-cage sells 15% higher); Coil tuner (knob: up to +30% mining yield, up to +1 coil heat) |
+
+- **The editor** (◫ button in the top bar, "Your panel" in the pause menu, "Panel" per seat in Crew and seats): a top-down map of the panel. Drag an element to move it (a green ghost where it fits, red where it doesn't), tap to read what it does, stow and mount skills, learn new ones from the three branches. Portrait stacks map and skill tree; landscape puts them side by side. The 3D desk behind rebuilds live as you drop. Panels can't be rewired mid-fight.
+- **Who edits**: you rewire the crewmember at your own seat. Solo players can rewire anyone. The host can also fit out AI-held seats. Crewmates' sheets open read-only (tabs across the top).
+- **How it shows to crewmates**: each desk in the bridge is built from the panel of whoever sits at it, so in multiplayer everyone sees each other's layouts and skills in the room; skill effects print in the ticker ("Afterburner lit.", "Patch kit: 4 hull slapped back on."); levelling up flashes a pick-a-skill prompt on your own seat.
+- **AI crew** learn their own picks when the ship jumps (leaning toward the branch their boon suggests: Steady Hands to Gunslinger, Silver Tongue to Talker, and so on), auto-mount them, and work their skill controls in fights. A human-held seat keeps its picks until that player chooses.
+- **Persistence**: `skills` (learned ids, in order) and `panel` (`{ element: [col, row] }`) live on the crewmember in the roster, so they travel through save codes and across runs until the crewmember dies. Old saves load with no skills and a pick per level waiting.
+- **Art**: desks are now shells with a `pnl_grid` empty, and every control group is a separate element file Bryn can make once (asset spec 3.7).
 
 ### 8.2 Death and loss
 - Crew can be injured (temporary debuff, needs Science/medical care) and killed. Dead is gone forever; a name in the ship's log.

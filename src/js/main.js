@@ -3,7 +3,9 @@ import * as SC from './scene.js';
 import { drawScreens, screenToHex, chartHit, schematicHit, HEX, padHit, benchHit } from './screens.js';
 import { ROLES, ROLE_NAME, WEAPONS, HULLS, ENCOUNTERS } from './data.js';
 import { newGame, newRun, act, aiPlan, encStage, lockOn, resoOn, anySignal, ENC, neighbors, replotHelm } from './game.js';
-import { crewAt, crewById } from './rules.js';
+import { crewAt, crewById, hasSk } from './rules.js';
+import { SKILLS, panelFor } from './skills.js';
+import { refreshSheet } from './sheet.js';
 import { maxSteps, power } from './combat.js';
 import { autosave, loadAuto, loadProfile, saveProfile, loadSettings, saveSettings, artAll } from './save.js';
 import { sfx, unlock, music, A, setVolumes } from './audio.js';
@@ -19,7 +21,7 @@ window.__dw = SES; // handy for debugging in the console
 import { startEncounter } from './game.js';
 import { startCombat } from './combat.js';
 window.__pick = (x, y) => SC.pick(x, y);
-window.__dbg = { startEncounter, startCombat, dispatch: a => dispatch(a), ctlPos: (role, name) => SC.ctlScreenPos(role, name), loadArt: (n, b) => SC.loadArt(n, b), S: SC.S };
+window.__dbg = { startEncounter, startCombat, dispatch: a => dispatch(a), ctlPos: (role, name) => SC.ctlScreenPos(role, name), loadArt: (n, b) => SC.loadArt(n, b), S: SC.S, SK: SKILLS };
 
 // ---------------- roles held by humans ----------------
 export function humans() {
@@ -31,7 +33,7 @@ export const isHost = () => NET.role !== 'guest';
 // ---------------- dispatch ----------------
 export function dispatch(a) {
   if (!SES.G) return;
-  if (NET.role === 'guest') { toHost({ t: 'act', a }); if (a.type === 'plan' || a.type === 'ready') { act(SES.G, a, { humans: humans() }); SES.dirty++; } return; }
+  if (NET.role === 'guest') { toHost({ t: 'act', a }); if (a.type === 'plan' || a.type === 'ready' || a.type === 'panel' || a.type === 'learn') { act(SES.G, a, { humans: humans() }); SES.dirty++; } return; }
   applyAct(a, SES.local);
 }
 function applyAct(a, byRole) {
@@ -39,6 +41,10 @@ function applyAct(a, byRole) {
   // only the seat holder changes their station
   if (['plan', 'ready'].includes(a.type) && NET.role !== 'solo' && a.st !== byRole) return;
   if (a.type === 'execute' && NET.role !== 'solo' && byRole !== 'commander' && !a.auto) return;
+  if ((a.type === 'panel' || a.type === 'learn') && NET.role !== 'solo' && run) { // you rewire your own panel; the host may also fit out AI-held seats
+    const mine = crewAt(G, byRole); const heldBy = ROLES.find(r => run.seats[r] === a.id);
+    if (!(mine && mine.id === a.id) && !(byRole === SES.local && NET.role === 'host' && heldBy && !SES.seats[heldBy])) return;
+  }
   const before = run ? run.evseq : 0;
   act(G, a, { humans: humans(), by: byRole });
   if (G.run && G.run.evseq !== before) autosave(G);
@@ -132,6 +138,34 @@ export const HELP = {
 };
 for (let i = 1; i <= 5; i++) HELP['ctl_toggle_overload_' + i] = 'Overload this bus for a big boost this turn. Adds heat, and it can burn the system out.';
 for (let i = 1; i <= 4; i++) { HELP['ctl_toggle_arm_' + i] = r => { const w = r && r.ship.weapons[i - 1], W = w && WEAPONS[w]; return !W ? 'Empty hardpoint.' : `Arm the ${W.name}. ${W.kind === 'energy' ? 'Energy: piles heat on the target, and warms us too.' : W.homing ? 'Torpedo: flies a few hexes a tick and chases its target.' : 'Kinetic: hits at once up close, flies (and can be dodged) beyond ' + W.spd + ' hexes.'}`; }; HELP['ctl_rotary_tick_' + i] = 'Which of the four ticks this gun fires on. Fire when the target is in your arc.'; }
+// Skill controls (the character sheet's elements): ctl_sk_<id> on the owner's station
+for (const id in SKILLS) {
+  const K = SKILLS[id], r = K.role, n = 'ctl_sk_' + id; if (K.ctl === 'gauge' || K.ctl === 'screen') continue;
+  const cur = () => ((P()[r].sk || {})[id]) || 0, spent = () => K.once && SES.G.run.combat && (SES.G.run.combat.used || {})[id];
+  const b = { label: K.name, get: cur };
+  if (id === 'cmd_bell') b.set = () => dispatch({ type: 'skill', st: r, sk: id });
+  else if (K.ctl === 'button') { b.set = () => { if (spent()) return toast(K.name + ': already used this fight.'); if (SES.G.run.mode !== 'combat') return toast(K.name + ': only in a fight.'); plan(r, 'sk.' + id, cur() ? 0 : 1); }; b.fmt = v => v ? 'SET for this turn' : spent() ? 'spent this fight' : 'ready'; }
+  else if (K.ctl === 'lever') { b.set = v => plan(r, 'sk.' + id, v >= 1 ? 1 : 0); b.fmt = v => v ? 'PULLED (this turn)' : 'off'; }
+  else if (K.ctl === 'toggle') { b.set = v => plan(r, 'sk.' + id, v); b.fmt = v => v ? 'ON' : 'OFF'; }
+  else if (id === 'tac_trim') { b.set = v => plan(r, 'sk.' + id, v); b.fmt = v => 'Second vanes face ' + ['fore', 'starboard', 'aft', 'port'][v]; }
+  else if (id === 'eng_redline') { b.set = v => plan(r, 'sk.' + id, v); b.fmt = v => v ? `Redline +${v} (+${v} heat a turn)` : 'Redline shut'; }
+  else { b.set = v => plan(r, 'sk.' + id, Math.round(v * 20) / 20); b.fmt = v => 'Tuner ' + Math.round(v * 100) + '%'; }
+  BIND[r][n] = b; HELP[n] = K.desc;
+}
+// live readouts for instrument skills: gauges take 0..1, screens a short text
+const SKREAD = {
+  cmd_board: r => { const o = r.plans.commander.order; return 'ORDER\n' + (o ? ['', 'HLM', 'ENG', 'TAC', 'COM', 'SCI'][o] + ' +3' : '--'); },
+  cmd_ledger: r => r.ship.scrip / 2000, cmd_reserve: r => r.ship.resolve / r.ship.resolveMax,
+  hlm_gyro: r => r.plans.helm.evasive ? 0.9 : 0.15, hlm_compass: r => r.ship.fuel / r.ship.fuelMax,
+  hlm_chart: r => 'LEAN COURSE\n' + ((r.jumps + 1) % 3 === 0 ? 'NEXT JUMP' : 'IN ' + (3 - (r.jumps + 1) % 3)),
+  eng_governor: r => r.plans.engineer.overload.filter(Boolean).length / 5, eng_jury: r => 'PARTS\n' + r.ship.parts, eng_sink: r => r.ship.heat / (r.ship.heatCap || 14),
+  tac_deadeye: r => { const C = r.combat, t = C && C.ships.find(x => x.id === r.plans.tactical.target); return t ? t.name.split(' ')[0].slice(0, 7).toUpperCase() : 'NO TGT'; },
+  tac_table: r => { const C = r.combat, t = C && C.ships.find(x => x.id === r.plans.tactical.target); return t ? Math.min(1, hdist(C.ships[0], t) / 6) : 0; },
+  com_vu: r => { const f = r.factions[r.map.nodes[r.map.cur].f]; return f ? (f.att + 100) / 200 : 0.5; },
+  com_cipher: r => { let n = 0; for (const k in r.langs || {}) n += ((r.langs[k] || {}).known || []).length; return 'WORDS\n' + n; },
+  sci_scope: r => (r.plans.engineer.power.sen || 0) / 4, sci_calm: r => { const cs = ROLES.map(x => crewAt(SES.G, x)).filter(Boolean); return cs.reduce((a, c) => a + c.stress, 0) / Math.max(1, cs.length) / 10; },
+  sci_assay: r => { const fc = r.ship.cargo.filter(c => c.g !== 'crate'); return 'HOLD ' + fc.length + '/' + r.ship.cargoCap + '\n' + (fc.length ? 'AVG ' + Math.round(fc.reduce((a, c) => a + c.stab, 0) / fc.length) + '%' : 'EMPTY'); },
+};
 export function ctlHelp(name) { const h = HELP[name]; return typeof h === 'function' ? h(SES.G && SES.G.run) : h || ''; }
 
 function commsButton(kind) {
@@ -317,7 +351,7 @@ function fire(e, now) {
     case 'furnace': SC.S.shake = 3; sfx('boom'); SC.S.flash.intensity = 60; break;
     case 'paid': sfx('cash'); break;
     case 'death': ticker(`${e.name} is dead.`, 'BUST'); break;
-    case 'levelup': sfx('ok'); break;
+    case 'levelup': { sfx('ok'); const c = crewAt(SES.G, SES.local); if (c && c.id === e.id) toast(`${c.name} levelled up: open your panel (◫) to learn a skill.`); else ticker(`${e.name || 'A crewmate'} levelled up.`); break; }
     case 'combat': sfx('alarm'); break;
   }
   SES.dirty++;
@@ -401,7 +435,19 @@ function syncControls() {
   for (let i = 0; i < 4; i++) SC.setLamp('tactical', 'lmp_arm_' + (i + 1), !sh.weapons[i] ? null : pl.tactical.w[i].armed ? '#ff4020' : '#402010');
   SC.setLamp('helm', 'lmp_jump', run.combat && run.combat.spool >= 2 ? '#ffc020' : pl.helm.spool ? '#806010' : null);
   const S = anySignal(run); SC.setLamp('comms', 'lmp_signal', S ? (lockOn(run) ? '#60ff60' : pl.comms.band === S.b ? '#ffa020' : '#602010') : null);
+  for (const id of run.skl || []) {
+    const K = SKILLS[id], r = K.role;
+    if (SKREAD[id]) { const v = SKREAD[id](run); if (typeof v === 'number') SC.setNeedle(r, 'ndl_sk_' + id, v); else SC.setMini(r, id, v); }
+    else { const on = ((pl[r].sk || {})[id]) || 0, spent = K.once && run.combat && (run.combat.used || {})[id]; SC.setLamp(r, 'lmp_sk_' + id, spent ? null : on ? '#60ff60' : K.once && !run.combat ? '#403018' : '#a06010'); }
+  }
   SC.setLamp('science', 'lmp_scan', pl.science.scan ? '#60ff60' : run.enc && run.enc.scanned ? '#208020' : null);
+}
+// each desk shows the panel of the crewmember sitting at it (their character sheet)
+function syncDesks() {
+  for (const r of ROLES) {
+    const c = crewAt(SES.G, r), lay = panelFor(c, r), sig = (c ? c.id : '-') + JSON.stringify(lay);
+    if (SC.S.deskSig[r] !== sig) { SC.setDeskLayout(r, lay, sig); refreshSheet(); }
+  }
 }
 function crewMap() { const run = SES.G.run, m = {}; if (run) for (const r of ROLES) { const c = crewAt(SES.G, r); if (c) m[r] = c; } return m; }
 let lastHud = 0, lastScene = '';
@@ -413,6 +459,7 @@ function loop(t) {
     syncAnimShips();
     runAnimQueue(t);
     hostTick(t);
+    syncDesks();
     syncControls();
     const node = run.map.nodes[run.map.cur];
     const scene = run.mode === 'enc' && run.enc ? (ENC[run.enc.id].scene || '') : run.mode === 'port' ? (node.type === 'port' ? 'port' : node.type) : run.mode === 'mine' ? 'cloud' : node.type === 'cloud' ? 'cloud' : '';
