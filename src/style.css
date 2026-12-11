@@ -26,6 +26,7 @@ h2{margin:0 0 10px;font-size:20px;color:var(--amber)} h3{margin:0 0 6px;font-siz
 #hdr{position:absolute;top:0;left:0;right:0;pointer-events:none;display:flex;flex-direction:column;gap:4px}#hdr>*{pointer-events:auto}
 #top{display:flex;gap:10px;align-items:center;padding:calc(4px + var(--sat)) calc(6px + var(--sar)) 4px calc(6px + var(--sal));background:linear-gradient(#0a0806f2,#0a0806b0);border-bottom:1px solid var(--edge);flex-wrap:wrap;font-size:12px}
 #top .ico{min-height:34px;min-width:38px;padding:4px 8px;font-size:16px}
+#top .ico.on{background:#5a3a14;border-color:#e8b04a;color:#ffd080}
 .stat{display:flex;gap:5px;align-items:center;white-space:nowrap} .stat b{color:var(--amber)}
 .bar{display:inline-block;width:56px;height:8px;background:#000;border:1px solid var(--edge)} .bar i{display:block;height:100%}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto} .chips span{white-space:nowrap}

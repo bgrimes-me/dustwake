@@ -246,6 +246,7 @@ Ships seen up close fill the window, so silhouettes should read from any angle. 
 | `planet_<type>.glb` | Low-poly sphere (~300 tris) + 128 px texture. Types: rocky, banded gas giant (with optional ring mesh), ice, desert, ocean, dead/cratered. |
 | `asteroid_<n>.glb` | 4 chunky rocks, ~100 tris each. |
 | `station_post.glb` | Frontier trading post (the "saloon in space"), up to 5k tris, docking lights as `lmp_`. |
+| `station_picket.glb` | Old-world military checkpoint platform: grey slab, sensor mast, gun turrets, searchlights as `lmp_search_1`, `lmp_search_2`, hazard buoys along the lane. Seen behind inspections and blockades. Up to 4k tris. |
 
 ### 5.5 Encounter set pieces
 `setpiece_mote_choir.glb` (glittering microbe swarm; give it a core mesh plus a cluster of small chunk meshes the game animates, or a looping animation `idle`), `setpiece_derelict.glb` (dead ship, hull open), `setpiece_rift.glb`, `setpiece_beacon.glb` (alien buoy), `setpiece_wreck_field.glb`, `setpiece_leviathan.glb` (space animal, the "loomers"; animations `idle`, `attack`), `setpiece_card_barge.glb`, `setpiece_rock_lane.glb`, `setpiece_remnant_vault.glb`, `setpiece_pirate_radio.glb`, `setpiece_convoy.glb` (see section 10).
@@ -347,8 +348,9 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 | `station_post.glb` | live | Trading post set piece. `lmp_` docking lights optional. |
 | `rig_refinery.glb` | live | Baron's refinery rig (also a port). |
 | `settlement_hab.glb` | live | Settlement habitat rings. |
+| `station_picket.glb` | live (viewscreen pass) | Old-world military checkpoint platform (section 5.4). Behind inspections, line-ups, pickets and tribunal scenes. |
 | `setpiece_mote_choir.glb` | live | The glittering microbe swarm. A looping `idle` clip or a cluster of chunk meshes. |
-| `setpiece_derelict.glb` | live | Dead hauler, cargo doors open. |
+| `setpiece_derelict.glb` | live | Dead hauler, listing, cargo doors open, loose canisters, no running lights. |
 | `setpiece_beacon.glb` | live | Old cult buoy broadcasting a hymn. |
 | `setpiece_passage.glb` | live (new) | The "deep passage" to the next sector: a long cold channel or rings in the haze. Seen dead ahead. |
 | `setpiece_lifepod.glb` | live (new) | A small lifepod with a blinking beacon (`lmp_beacon`). |
@@ -375,3 +377,27 @@ Everything below is drawn today by a cheap code placeholder with the **same node
 **Placeholder look today** (pass 2): detailed low-poly reference models built from boxes, cylinders and pipes in brown, brass and iron with station-coloured trim, glowing CRT screens under hoods, chunky knobs and levers on a panel sloped toward the operator, and each desk dressed for its station (section 4). Budgets they use: desks 2,100 to 3,800 triangles, the bridge room about 4,400, ships 300 to 1,500. The game merges their static parts into one mesh per material at load, so you can model freely in separate objects. Start from the files in `art/placeholders/` (section 3.6). Your desks only need to match the node names and motion directions; layout and style are yours, as long as controls stay inside the 0.9 m central zone so portrait phones can see them.
 
 **Touch areas**: the game builds an invisible, enlarged touch box around each control. If a control has an odd shape, add a simple `hit_<id>` box (for example `hit_lever_execute`) and the game will use that instead.
+
+## 11. The viewscreen: what the game does with ships and set pieces (2026-12-11)
+
+The bridge window is the crew's main viewer. Everything outside is drawn live there, and any station can look up at it: the ◉ button in the top bar (or V on a keyboard) leans the camera to the glass, and the game glances out on its own for about three seconds whenever something new appears (an encounter, a fight, a dock). A tap returns to the desk.
+
+What this means for your models:
+- **Ships** fly in from the haze over about 2.5 seconds when they appear, then hold station. Encounter ships sit about 60 m out, side-on; combat ships sit on their hex positions. Silhouette and radiator edges are what read at that distance.
+- **Damage**: the game reveals your `dmg_` meshes one by one as hull drops (none above full hull, all of them near zero), so order them from light to heavy (`dmg_1` scorch, `dmg_2` torn plate, `dmg_3` open frame, and so on). It also puts fire and smoke at `cmp_engines`, `cmp_reactor` and `cmp_weapons` (at 80%, 50% and 25% hull). Without those empties the fire goes near the hull centre.
+- **Heat**: a hot glow builds at `cmp_radiators` as the ship nears its heat cap and flickers when it is red-lining. Put that empty at the middle of the radiator panels.
+- **Set pieces and stations** drift in from about 330 m to 110 m when a scene starts, slightly right of centre (the deep passage sits dead ahead), and spin slowly. Up to the tri budgets above; they are seen whole, so the outline matters more than detail.
+- **Hails**: when someone hails, a small CRT inset hangs in the window showing the caller as a head-and-shoulders silhouette in their faction colour, with their name. Optional later: `portrait_<faction>.png` (64x64, one per faction kind: company, baron, settlement, military, raiders, guild, cult) to replace the silhouette.
+
+Starter files for the new or reworked stations are in `art/placeholders/`: `station_post.glb`, `rig_refinery.glb`, `settlement_hab.glb`, `station_picket.glb`, `setpiece_derelict.glb`.
+
+| Scene | What is outside |
+|---|---|
+| Port, rig, settlement docks | `station_post`, `rig_refinery`, `settlement_hab` |
+| Inspections, line-ups, pickets, tribunals | `station_picket` plus the frigate or warden |
+| Raiders, baron's men, bounty marks | the ships only (open space) |
+| Distressed or racing miners | `ship_miner` |
+| Convoys, tows | `setpiece_convoy` plus a `ship_tug` |
+| Every other scene | its set piece from section 10 |
+| Scenes aboard (stowaway, grumbling, a crate humming in the hold) | nothing outside, on purpose |
+

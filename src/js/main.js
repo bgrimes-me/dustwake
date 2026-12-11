@@ -1,8 +1,8 @@
 // Entry: session state, control bindings, host loop (AI crew), resolution playback, multiplayer glue.
 import * as SC from './scene.js';
 import { drawScreens, screenToHex, chartHit, schematicHit, HEX, padHit, benchHit } from './screens.js';
-import { ROLES, ROLE_NAME, WEAPONS, HULLS, ENCOUNTERS } from './data.js';
-import { newGame, newRun, act, aiPlan, encStage, lockOn, resoOn, anySignal, ENC, neighbors, replotHelm } from './game.js';
+import { ROLES, ROLE_NAME, WEAPONS, HULLS, ENCOUNTERS, FACTION_KINDS } from './data.js';
+import { newGame, newRun, act, aiPlan, encStage, lockOn, resoOn, anySignal, ENC, neighbors, replotHelm, giverById } from './game.js';
 import { crewAt, crewById, hasSk } from './rules.js';
 import { SKILLS, panelFor } from './skills.js';
 import { refreshSheet } from './sheet.js';
@@ -203,6 +203,7 @@ let drag = null;
 function onDown(e) {
   if (!SES.G || !SES.G.run || !SES.inGame) return;
   unlock();
+  if (SC.S.lookOut || SC.S.cutUntil > performance.now()) { SC.S.lookOut = false; SC.S.cutUntil = 0; SES.dirty++; e.preventDefault(); return; } // a tap while looking out returns to the desk
   const h = SC.pick(e.clientX, e.clientY);
   if (!h) return;
   e.preventDefault();
@@ -450,7 +451,19 @@ function syncDesks() {
   }
 }
 function crewMap() { const run = SES.G.run, m = {}; if (run) for (const r of ROLES) { const c = crewAt(SES.G, r); if (c) m[r] = c; } return m; }
-let lastHud = 0, lastScene = '';
+let lastHud = 0, lastScene = '', lastContact = null;
+// Encounters whose scene implies a ship but list none still put one outside the window.
+const SCENE_SHIPS = { miner: ['miner'], race: ['miner'], raiders: ['raider'] };
+// A stage that hails us puts the caller on the window inset: the giver, the faction named in the text, or an unknown band.
+function hailInfo(G) {
+  const run = G.run; if (run.mode !== 'enc' || !run.enc || run.enc.done) return null;
+  const st = encStage(run); const raw = st && st.text; if (!raw || !/hail/i.test(raw) || /nobody hails/i.test(raw)) return null;
+  const key = run.enc.id + ':' + run.enc.stage, g = run.enc.giver && giverById(run, run.enc.giver);
+  if (g && raw.includes('{giver}')) { const f = run.factions[g.f]; return { key, name: g.name, color: FACTION_KINDS[f.kind].color }; }
+  for (const m of raw.match(/\{(\w+)\}/g) || []) { const kind = m.slice(1, -1), f = run.factions.find(x => x.kind === kind); if (f && FACTION_KINDS[kind]) return { key, name: f.name, color: FACTION_KINDS[kind].color }; }
+  for (const kind in FACTION_KINDS) if (new RegExp('\\b' + kind, 'i').test(raw)) return { key, name: FACTION_KINDS[kind].label, color: FACTION_KINDS[kind].color };
+  return { key, name: raw.includes('{crew}') ? 'Private band' : 'Unknown band', color: '#d8b070' };
+}
 function loop(t) {
   requestAnimationFrame(loop);
   const G = SES.G, run = G && G.run;
@@ -469,9 +482,12 @@ function loop(t) {
     const A = SES.anim, anim = A.until > t;
     if (run.combat && !anim) { A.proj = {}; for (const p of run.combat.proj || []) if (!p.done) A.proj[p.id] = { ...p, aim: { ...p.aim } }; }
     const projs = run.combat ? Object.values(A.proj || {}).map(p => ({ id: p.id, slot: WEAPONS[p.w].homing ? 'proj_torpedo' : 'proj_slug', size: 0.5, q: p.q, r: p.r, ang: Math.atan2(hxy(p.aim.q, p.aim.r).y - hxy(p.q, p.r).y, hxy(p.aim.q, p.aim.r).x - hxy(p.q, p.r).x), proj: 1 })) : [];
-    if (run.combat) for (const s of run.combat.ships) if (s.side === 'e') { const a = SES.anim.ships[s.id] || s; ships.push({ id: s.id, slot: HULLS[s.hk].slot, size: HULLS[s.hk].size, q: a.q, r: a.r, facing: a.facing, turn: a.turn, dead: s.dead && SES.anim.until < t, fled: s.fled && SES.anim.until < t }); }
-    else if (run.mode === 'enc' && run.enc) { const E = ENC[run.enc.id]; (E.ships || []).forEach((k, i) => ships.push({ id: 'v' + i, slot: HULLS[k].slot, size: HULLS[k].size, q: (i - (E.ships.length - 1) / 2) * 2, r: -4, facing: 5 })); }
+    if (run.combat) { for (const s of run.combat.ships) if (s.side === 'e') { const a = SES.anim.ships[s.id] || s; ships.push({ id: s.id, slot: HULLS[s.hk].slot, size: HULLS[s.hk].size, q: a.q, r: a.r, facing: a.facing, turn: a.turn, hp: a.hp != null ? a.hp : s.hp, hpMax: s.hpMax, heat: a.heat != null ? a.heat : s.heat, cap: s.cap, dead: s.dead && SES.anim.until < t, fled: s.fled && SES.anim.until < t }); } }
+    else if (run.mode === 'enc' && run.enc) { const E = ENC[run.enc.id], ks = E.ships || SCENE_SHIPS[E.scene] || []; ks.forEach((k, i) => ships.push({ id: 'v' + i, slot: HULLS[k].slot, size: HULLS[k].size, q: (i - (ks.length - 1) / 2) * 1.5, r: -2.5, facing: i % 2 ? 0 : 3 })); }
     SC.setShips(ships.concat(projs), me);
+    SC.setHail(hailInfo(G));
+    const contact = run.mode === 'combat' ? 'c' + run.jumps : run.mode === 'enc' && run.enc ? run.enc.id + run.jumps : run.mode === 'port' ? 'p' + run.jumps : '';
+    if (contact !== lastContact) { if (contact && lastContact !== null) SC.cutaway(run.mode === 'combat' ? 3 : 3.5); lastContact = contact; } // glance out the window when something new shows up
     SC.S.alert = run.mode === 'combat' ? 1 : 0;
     A.intensity = run.mode === 'combat' ? 1 : 0;
     SC.setCrew(crewMap());

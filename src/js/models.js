@@ -282,6 +282,43 @@ export function buildSetpieceDetail(kind, GLOW) {
     for (let i = 0; i < 9; i++) { const p = box(4 + RND() * 10, 1 + RND() * 4, 3 + RND() * 8, ['#4a4440', '#5a4c40', '#3a3430'][i % 3], (RND() - 0.5) * 60, (RND() - 0.5) * 20, (RND() - 0.5) * 30); p.rotation.set(RND() * 3, RND() * 3, RND() * 3); g.add(p); }
     for (let i = 0; i < 6; i++) { const c = buildCanister(); c.scale.setScalar(2); c.position.set((RND() - 0.5) * 50, (RND() - 0.5) * 16, (RND() - 0.5) * 20); c.rotation.set(RND() * 3, 0, RND() * 3); c.getObjectByName('lmp_core').name = 'core'; g.add(c); }
     spr('#ff8040', 10, 6, 2, 0, 0.5); g.userData.spin = 0.015;
+  } else if (kind === 'port') { // station_post: the frontier trading post, a "saloon in space": hub drum, habitat ring, lit saloon deck, docking arms
+    g.add(cyl(6, 6, 12, '#6a6058', 10)); g.add(cyl(7, 7, 1.2, BRASS, 10).translateY(6)); g.add(cyl(7, 7, 1.2, IRON, 10).translateY(-6));
+    { const r = ring(17, 1.6, '#7a6e62', 0, 0, 0, 16); r.rotation.x = Math.PI / 2; g.add(r); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, s = box(11, 0.8, 0.8, IRON, Math.cos(a) * 11.5, 0, Math.sin(a) * 11.5); s.rotation.y = -a; g.add(s); }
+    g.add(box(16, 4, 7, '#5a4a3a', 0, 9, 0)); g.add(box(17, 0.6, 8, BRASS, 0, 11.2, 0)); g.add(row(7, i => box(1.4, 1.2, 0.2, '#ffd080', -6 + i * 2, 9.2, 3.55, glow('#ffb050', 1.2))));
+    g.add(box(10, 3, 0.4, '#3a2a1a', 0, 14.5, 0)); g.add(box(9, 2.2, 0.5, '#c04030', 0, 14.5, 0.05, glow('#ff4020', 0.6))); // the sign (shapes only)
+    for (const s of [-1, 1]) { g.add(box(14, 1.2, 1.2, IRON, s * 13, -4, 0)); g.add(box(2.4, 2.4, 3, '#5a5048', s * 20, -4, 0)); const l = box(0.6, 0.6, 0.6, '#ffcf6a', s * 21.4, -4, 1.6, glow('#ffcf6a', 1.5)); l.name = 'lmp_dock_' + (s < 0 ? 1 : 2); g.add(l); spr('#ffcf6a', 3, s * 21.4, -4, 1.6); }
+    g.add(post(0.3, 12, IRON, 0, -18, 0)); spr('#ff3030', 3, 0, -18.5, 0);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; spr(i % 2 ? '#ffcf6a' : '#80d0ff', 2, Math.cos(a) * 17, 0, Math.sin(a) * 17); }
+    g.userData.spin = 0.04;
+  } else if (kind === 'rig') { // rig_refinery: a baron's mega-rig: truss spine, cracking towers, tank farm, flare stack, docks
+    g.add(box(60, 3, 3, IRON, 0, 0, 0)); g.add(box(60, 0.6, 0.6, '#6a5a4a', 0, 2, 2)); g.add(box(60, 0.6, 0.6, '#6a5a4a', 0, -2, -2));
+    for (let i = 0; i < 4; i++) { const x = -21 + i * 14; g.add(post(2.6, 18, '#6a5a4a', x, 1.5, 0, 8)); g.add(cyl(3.2, 3.2, 1, BRASS, 8).translateX(x).translateY(19.5)); g.add(row(3, k => cyl(2.8, 2.8, 0.4, RUST, 8).translateX(x).translateY(5 + k * 5))); }
+    for (let i = 0; i < 6; i++) { const t = ball(3.2, '#8a8478', -25 + i * 10, -6, 0, 1); g.add(t); g.add(box(0.6, 4, 0.6, IRON, -25 + i * 10, -2.5, 0)); }
+    g.add(post(1, 26, IRON, 30, 0, 0, 6)); spr('#ff9030', 10, 30, 27, 0); spr('#ffd060', 5, 30, 26.5, 0);
+    const core = box(8, 8, 8, '#80d0ff', -32, 0, 0, glow('#60c0ff', 0.8)); core.name = 'lmp_core'; g.add(core); g.add(box(9, 9, 1, IRON, -32, 0, 4.4)); g.add(box(9, 9, 1, IRON, -32, 0, -4.4));
+    for (const s of [-1, 1]) { g.add(box(2, 2, 12, IRON, s * 10, 0, 7)); const d = new THREE.Object3D(); d.name = 'dock_' + (s < 0 ? 1 : 2); d.position.set(s * 10, 0, 13.5); g.add(d); spr('#ffcf6a', 2.5, s * 10, 0, 13.5); }
+    for (let i = 0; i < 12; i++) spr(i % 3 ? '#ffcf6a' : '#ff4030', 1.8, -28 + i * 5, 3.2, 1.8);
+    g.userData.spin = 0.015;
+  } else if (kind === 'hab') { // settlement_hab: patched-together rings on a spine, solar wings, flags
+    g.add(post(1.6, 30, '#6a6a5a', 0, -15, 0, 8));
+    [[0, 12, '#7a8a6a'], [8, 9, '#8a7a5a'], [-8, 10, '#6a6a7a']].forEach(([y, r, c], i) => { const t = ring(r, 1.4, c, 0, y, 0, 12); t.rotation.x = Math.PI / 2; g.add(t); for (let k = 0; k < 3; k++) { const a = k * 2.1 + i, s = box(r, 0.5, 0.5, IRON, Math.cos(a) * r / 2, y, Math.sin(a) * r / 2); s.rotation.y = -a; g.add(s); } g.add(row(6, k => { const a = k / 6 * Math.PI * 2 + i; return box(2, 1, 2, ['#9a8a6a', '#5a6a5a', '#8a5a4a'][(k + i) % 3], Math.cos(a) * r, y + 1.6, Math.sin(a) * r); })); });
+    for (const s of [-1, 1]) { g.add(box(18, 0.2, 6, '#3a4a6a', s * 12, 15, 0)); g.add(box(18.4, 0.3, 0.3, IRON, s * 12, 15.2, 0)); }
+    for (const [x, c] of [[-1.5, '#7ec27e'], [1.5, '#e0c060']]) { g.add(post(0.15, 4, IRON, x, 15, 0)); g.add(box(2, 1.2, 0.1, c, x + 1, 18.3, 0)); }
+    for (let i = 0; i < 8; i++) spr(i % 2 ? '#a0ff90' : '#ffd080', 2, Math.cos(i) * 12, i % 3 * 8 - 8, Math.sin(i) * 12);
+    g.userData.spin = 0.05;
+  } else if (kind === 'military') { // station_picket: an old-world checkpoint platform: grey slab, sensor mast, searchlights, gun turrets
+    g.add(box(26, 3, 12, '#8a9098', 0, 0, 0)); g.add(box(22, 1, 10, '#6a7078', 0, 2, 0)); g.add(box(8, 5, 6, '#9aa4b0', -4, 5, 0)); g.add(row(5, i => box(1, 0.6, 0.2, '#e0f0ff', -7 + i * 1.5, 6, 3.1, glow('#c0e0ff', 1))));
+    g.add(post(0.4, 14, IRON, 6, 2.5, 0)); for (let i = 0; i < 3; i++) g.add(box(5 - i, 0.3, 0.3, IRON, 6, 9 + i * 3, 0)); spr('#ff3030', 3, 6, 16.8, 0);
+    for (const s of [-1, 1]) { g.add(cyl(1.6, 1.6, 1.2, '#5a6068', 8).translateX(s * 10).translateY(2.6)); g.add(rodZ(0.25, 4, IRON, s * 10, 3, 2, 6)); const l = box(1, 1, 1, '#ffffff', s * 12, -1.6, 6, glow('#ffffff', 2)); l.name = 'lmp_search_' + (s < 0 ? 1 : 2); g.add(l); spr('#e0f0ff', 6, s * 12, -1.6, 6.6, 0.7); }
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) g.add(box(2.4, 0.8, 0.8, k % 2 ? '#f0d020' : '#202020', s * (14 + 0), -1, -4.5 + k * 3)); // hazard striped buoys along the lane edge
+    g.userData.spin = 0.02;
+  } else if (kind === 'derelict') { // setpiece_derelict: a dead hauler, listing, cargo doors open, a torn section, no running lights
+    const h = buildShip('ship_hauler'); h.scale.setScalar(2.4); h.rotation.set(0.35, 0.9, 0.5); h.traverse(o => { if (o.isMesh) { o.material = mat('#4a4440'); } }); g.add(h);
+    for (let i = 0; i < 6; i++) { const p = box(1 + RND() * 3, 0.3, 1 + RND() * 2, '#3a3430', (RND() - 0.5) * 18, (RND() - 0.5) * 8, (RND() - 0.5) * 12); p.rotation.set(RND() * 3, RND() * 3, RND() * 3); g.add(p); }
+    for (let i = 0; i < 3; i++) { const c = buildCanister(); c.scale.setScalar(1.6); c.position.set(6 + i * 3, -2 - i, 4 - i * 2); c.rotation.set(RND() * 3, 0, RND() * 3); c.getObjectByName('lmp_core').name = 'core'; g.add(c); }
+    spr('#ff6020', 3, -2, 1, 2, 0.6); g.userData.spin = 0.02;
   } else return null;
   return g;
 }

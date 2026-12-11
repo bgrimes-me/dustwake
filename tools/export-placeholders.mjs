@@ -30,7 +30,7 @@ window.exportAll = async () => {
   for (let n = 1; n <= 4; n++) items.push(['prop_dicecup_' + n, buildDiceCup(n)]);
   for (const s of SHIP_SLOTS) items.push([s, buildShipPlaceholder(s)]);
   for (const s of ['proj_torpedo', 'proj_slug']) items.push([s, buildShipPlaceholder(s)]);
-  for (const k of ['barge', 'rocks', 'remnant', 'loomer', 'radio', 'convoy', 'wreck']) items.push([SCENE_SLOT[k], buildSetpiece(k)]);
+  for (const k of ['barge', 'rocks', 'remnant', 'loomer', 'radio', 'convoy', 'wreck', 'port', 'rig', 'hab', 'military', 'derelict']) items.push([SCENE_SLOT[k], buildSetpiece(k)]);
   const res = {};
   for (const [name, g] of items) { clean(g); g.name = name; const buf = await ex.parseAsync(g, { binary: true }); res[name] = Array.from(new Uint8Array(buf)); }
   return res;
