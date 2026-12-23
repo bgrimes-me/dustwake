@@ -1,5 +1,7 @@
 # Dustwake roadmap
 
+**Art (2026-12-22):** Dustbake bakes are the base game art (see `art/dustbake/README.md`). Next: captain's chair, bridge interior, re-bake Science/Engineer desks, shrink the page.
+
 What each pass delivers, and what is planned next. Update this file at the end of every pass. The running history is in [PROGRESS.md](PROGRESS.md).
 
 ## Viewscreen pass (2026-12-11): encounters on the main viewer
