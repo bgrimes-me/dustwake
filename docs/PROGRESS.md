@@ -105,3 +105,8 @@ Bryn is now modelling from the code placeholders, so their layout, proportions a
 - Art Lab: a `.glb` desk exported from Three.js loaded live; the missing-node report listed the right nodes and placeholders filled them.
 
 **Not checked yet**: real phones, mobile data between two phones, frame rate on a mid-range phone.
+
+## Dustbake art pass (2026-12-22)
+- All 104 placeholder slots (6 desk shells, 68 control elements, ships, stations, set pieces, props, bridge, chair) baked through Dustbake: old, beat-up industrial, no wood, per-station palettes. Files in `art/dustbake/glb`, scripts in `tools/dustbake`.
+- The art is the base game: `npm run build` packs it into `dist/dustwake.html` (about 24 MB, shared atlases stored once). Placeholders remain as fallbacks only.
+- Loaded space art gets an emissive glow so it reads against black. Known rough spots: Science and Engineer desk colour, bridge/hauler/yacht/props/chair still first-pass bakes, page size, no phone testing.
