@@ -524,7 +524,10 @@ function boot() {
   addEventListener('pointermove', onMove); addEventListener('pointermove', onHover); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
   ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => unlock(), { passive: true }));
   initUI();
-  artAll().then(async all => { for (const k in all) try { await SC.loadArt(k, all[k]); } catch (e) { } });
+  // optional art pack baked into the page by tools/build-art.mjs (window.__ART_PACK = { slot: base64 .glb }); the Art Lab's saved files still win
+  if (window.__ART_TEX) { const url = {}; for (const h in window.__ART_TEX) { const bin = atob(window.__ART_TEX[h]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); url[`dwtex_${h}.jpg`] = URL.createObjectURL(new Blob([u], { type: 'image/jpeg' })); } SC.S.loader.manager.setURLModifier(u => url[u] || u); }
+  (async () => { const pk = window.__ART_PACK; if (pk) for (const k of Object.keys(pk).sort((a, b) => (a.startsWith('el_') ? 0 : 1) - (b.startsWith('el_') ? 0 : 1))) try { const bin = atob(pk[k]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); await SC.loadArt(k + '.glb', u.buffer); } catch (e) { console.warn('art pack', k, e); }
+    const all = await artAll(); for (const k in all) try { await SC.loadArt(k, all[k]); } catch (e) { } })();
   requestAnimationFrame(loop);
 }
 boot();

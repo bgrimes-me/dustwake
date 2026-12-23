@@ -637,6 +637,8 @@ export async function loadArt(name, buf) {
   const gltf = await new Promise((res, rej) => S.loader.parse(buf, '', res, rej));
   const root = gltf.scene; root.name = slot;
   root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) for (const k of ['map', 'emissiveMap']) if (m[k]) { m[k].magFilter = THREE.NearestFilter; m[k].minFilter = THREE.NearestFilter; } } });
+  // far-off space art has no key light out there: textured pieces glow a little from their own map so they read against the black (placeholders get the same via liftDark)
+  if (/^(ship_|setpiece_|station_|rig_|settlement_|proj_|canister_)/.test(slot)) root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) if (m.map && m.emissive && m.emissive.getHex() === 0) { m.emissive.setScalar(1); m.emissiveMap = m.map; m.emissiveIntensity = 0.8; } } });
   let tris = 0; root.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
   const rep = { slot, tris: Math.round(tris), kb: Math.round(buf.byteLength / 1024), missing: [], found: [], note: '' };
   const role = slot.startsWith('desk_') ? slot.slice(5) : null;
